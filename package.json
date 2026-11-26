@@ -1,0 +1,76 @@
+{
+  "name": "vibelauncher",
+  "productName": "VibeLauncher",
+  "version": "3.0.0",
+  "description": "VibeLauncher Beta-Test 3.0.0 - Minecraft launcher with themes, onboarding and cloud accounts",
+  "main": "main.js",
+  "author": "VibeLauncher",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/run-electron.js .",
+    "build": "node scripts/build-portable.js",
+    "build:setup": "node scripts/build-setup.js",
+    "version:set": "node scripts/set-version.js",
+    "test": "node --test test/",
+    "build:setup:nsis": "node scripts/generate-installer-art.js && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0",
+    "resedit": "^1.7.2"
+  },
+  "dependencies": {
+    "@azure/msal-node": "^7.2.1",
+    "adm-zip": "^0.6.1"
+  },
+  "build": {
+    "appId": "com.vibelauncher.launcher",
+    "productName": "VibeLauncher Beta-Test",
+    "asar": true,
+    "directories": {
+      "buildResources": "build",
+      "output": "dist/setup"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "resources/**/*",
+      "ui/**/*",
+      "build/icon.ico",
+      "build/icon.png",
+      "README.md",
+      "CHANGELOG.md",
+      "THIRD-PARTY.md",
+      "LICENSE"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "VibeLauncher-Beta-Test-${version}-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "VibeLauncher Beta-Test",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerSidebar": "build/installer-sidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "uninstallerSidebar": "build/installer-sidebar.bmp",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

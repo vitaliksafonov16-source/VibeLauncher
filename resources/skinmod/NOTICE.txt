@@ -1,0 +1,11 @@
+CustomSkinLoader v15.1
+https://github.com/xfl03/MCCustomSkinLoader
+
+Файл CustomSkinLoader_Universal-15.1.jar распространяется без изменений.
+Автор: xfl03 и участники проекта. Исходный код: GPL-3.0-only.
+Официальный бинарник разрешено использовать и передавать в составе сборок
+при условии указания мода в списке модов (README проекта CustomSkinLoader).
+SHA-256: c8769a38b3cc1da2a7b2f5827d1a53a24cd1ef6d0784b1eb545569f5882a2ffb
+
+Мод нужен только для локального скина из VibeLauncher. Он не загружается
+в аккаунт Microsoft и не заменяет официальную установку скина Minecraft Services.

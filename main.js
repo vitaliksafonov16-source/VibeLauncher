@@ -1,0 +1,355 @@
+'use strict';
+
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const { pathToFileURL } = require('node:url');
+const { app, BrowserWindow, dialog, session, safeStorage, shell } = require('electron');
+const { APP_NAME, APP_VERSION, APP_BUILD } = require('./src/shared/constants');
+const { AppPaths } = require('./src/main/AppPaths');
+const { LogManager } = require('./src/main/LogManager');
+const { Database } = require('./src/main/Database');
+const { HttpClient } = require('./src/main/HttpClient');
+const { AccountManager } = require('./src/main/AccountManager');
+const { CloudAccounts } = require('./src/main/CloudAccounts');
+const { UpdateService } = require('./src/main/UpdateService');
+const { AuthProviderRegistry } = require('./src/main/auth/AuthProvider');
+const { LocalVibeAuthProvider } = require('./src/main/auth/LocalVibeAuthProvider');
+const { MicrosoftAuthProvider } = require('./src/main/auth/MicrosoftAuthProvider');
+const { ElyByAuthProvider } = require('./src/main/auth/ElyByAuthProvider');
+const { SettingsManager } = require('./src/main/SettingsManager');
+const { VersionManager } = require('./src/main/VersionManager');
+const { DownloadManager } = require('./src/main/DownloadManager');
+const { JavaManager } = require('./src/main/JavaManager');
+const { InstallManager } = require('./src/main/InstallManager');
+const { LaunchManager } = require('./src/main/LaunchManager');
+const { ModrinthClient } = require('./src/main/ModrinthClient');
+const { LoaderManager } = require('./src/main/LoaderManager');
+const { SkinManager } = require('./src/main/SkinManager');
+const { SkinModManager } = require('./src/main/SkinModManager');
+const { MusicLibrary } = require('./src/main/MusicLibrary');
+const { AccountSkinService } = require('./src/main/AccountSkinService');
+const { PackImporter } = require('./src/main/PackImporter');
+const { RecentSessionsManager } = require('./src/main/RecentSessionsManager');
+const { registerIpc } = require('./src/main/Ipc');
+const { REDIRECT_URI } = require('./src/main/auth/MicrosoftAuthProvider');
+
+app.setName(APP_NAME);
+app.setAppUserModelId('com.vibelauncher.launcher');
+// The launcher ships a local, CSP-restricted UI only. Disabling Chromium's OS
+// sandbox avoids file:// navigation failures on locked-down Windows profiles.
+app.commandLine.appendSwitch('no-sandbox');
+app.commandLine.appendSwitch('disable-gpu-sandbox');
+app.disableHardwareAcceleration();
+const AUTH_PROTOCOL = new URL(REDIRECT_URI).protocol.slice(0, -1);
+const pendingAuthUrls = [];
+for (const argument of process.argv) {
+  if (argument.startsWith(`${AUTH_PROTOCOL}://`)) pendingAuthUrls.push(argument);
+}
+
+let authProtocolRegistered = false;
+try {
+  authProtocolRegistered = app.isPackaged
+    ? app.setAsDefaultProtocolClient(AUTH_PROTOCOL)
+    : app.setAsDefaultProtocolClient(AUTH_PROTOCOL, process.execPath, [path.resolve(process.argv[1] || '.')]);
+} catch {}
+
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  if (services?.microsoft?.handleRedirectUrl(url)) return;
+  pendingAuthUrls.push(url);
+});
+
+function pickWritableDataRoot() {
+  const portableMarker = path.join(path.dirname(process.execPath), 'VibeLauncher.portable');
+  const candidates = fs.existsSync(portableMarker)
+    ? [path.join(path.dirname(process.execPath), 'data')]
+    : [];
+  candidates.push(
+    path.join(app.getPath('appData'), APP_NAME),
+    path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), APP_NAME),
+    path.join(os.homedir(), '.vibelauncher'),
+    path.join(os.tmpdir(), 'VibeLauncher'),
+  );
+  for (const candidate of candidates) {
+    try {
+      fs.mkdirSync(candidate, { recursive: true });
+      const probe = path.join(candidate, `.write-test-${process.pid}`);
+      fs.writeFileSync(probe, 'ok', 'utf8');
+      fs.rmSync(probe, { force: true });
+      return candidate;
+    } catch {}
+  }
+  return path.join(os.tmpdir(), 'VibeLauncher');
+}
+
+const DATA_ROOT = process.env.VIBE_DATA_DIR
+  ? path.resolve(process.env.VIBE_DATA_DIR)
+  : (app.isPackaged ? pickWritableDataRoot() : path.join(__dirname, '.runtime'));
+const ELECTRON_USER_DATA = process.env.VIBE_USER_DATA
+  ? path.resolve(process.env.VIBE_USER_DATA)
+  : path.join(DATA_ROOT, 'electron');
+try { fs.mkdirSync(ELECTRON_USER_DATA, { recursive: true }); } catch {}
+app.setPath('userData', ELECTRON_USER_DATA);
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+}
+
+let mainWindow = null;
+let services = null;
+let cleanupIpc = null;
+
+function createWindow() {
+  const iconPath = path.join(__dirname, 'build', 'icon.png');
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 1060,
+    minHeight: 680,
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    backgroundMaterial: 'acrylic',
+    roundedCorners: true,
+    hasShadow: true,
+    title: `${APP_NAME} ${APP_VERSION}`,
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+      devTools: true,
+    },
+  });
+
+  mainWindow.setMenuBarVisibility(false);
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('file://')) event.preventDefault();
+  });
+  mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  mainWindow.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+  });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  // Use pathToFileURL instead of loadFile: Chromium on Windows rejects the
+  // backslash file:// URLs that loadFile can produce (ERR_FAILED -2).
+  const indexHtml = path.join(__dirname, 'ui', 'index.html');
+  const indexUrl = pathToFileURL(indexHtml).href;
+  mainWindow.loadURL(indexUrl).catch(async (primaryError) => {
+    services?.logger?.error('ui', `loadURL failed for ${indexUrl}`, primaryError);
+    try {
+      services?.logger?.warn('ui', 'Retrying renderer with loadFile fallback');
+      await mainWindow.loadFile(indexHtml);
+    } catch (fallbackError) {
+      services?.logger?.error('ui', `loadFile fallback failed for ${indexHtml}`, fallbackError);
+      dialog.showErrorBox(
+        `${APP_NAME}: ошибка интерфейса`,
+        `Не удалось загрузить ${indexHtml}\n\nloadURL: ${primaryError.message}\nloadFile: ${fallbackError.message}`,
+      );
+    }
+  });
+
+  if (process.env.VIBE_SMOKE || (!app.isPackaged && process.env.VIBE_E2E_SCRIPT)) {
+    mainWindow.webContents.once('did-finish-load', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      try {
+        if (process.env.VIBE_E2E_SCRIPT) {
+          const script = fs.readFileSync(process.env.VIBE_E2E_SCRIPT, 'utf8');
+          const result = await mainWindow.webContents.executeJavaScript(script, true);
+          console.log('E2E_RESULT', JSON.stringify(result));
+          await new Promise((resolve) => setTimeout(resolve, 2500));
+        }
+        const image = await mainWindow.webContents.capturePage();
+        fs.writeFileSync(path.join(__dirname, process.env.VIBE_SCREENSHOT || 'smoke.png'), image.toPNG());
+        const snapshot = await mainWindow.webContents.executeJavaScript(
+          '({ title: document.title, text: document.body.innerText.slice(0, 6000), version: document.getElementById("appVersion")?.textContent })',
+          true,
+        );
+        console.log('SMOKE_STATE', JSON.stringify(snapshot));
+      } catch (error) {
+        console.error('SMOKE_ERROR', error);
+      }
+      app.quit();
+    });
+  }
+}
+
+function createServices() {
+  const dataRoot = DATA_ROOT;
+  const paths = new AppPaths(dataRoot, dataRoot);
+  paths.ensureBase();
+  const recentSessions = new RecentSessionsManager({ paths });
+
+  const logger = new LogManager(paths.logFile(), {
+    paths,
+    onLine: (line) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('app:log', line);
+      }
+    },
+  });
+  logger.info('app', `${APP_NAME} ${APP_VERSION} starting (${APP_BUILD})`);
+  logger.info('app', `Data root: ${paths.dataRoot}`);
+  logger.info('app', `Electron ${process.versions.electron}, Node ${process.versions.node}, Chrome ${process.versions.chrome}`);
+
+  const db = new Database(paths.databaseFile, logger);
+  const http = new HttpClient({ logger });
+  const cloudAccounts = new CloudAccounts({ logger });
+  const accounts = new AccountManager({ db, paths, logger, cloudAccounts });
+  const elyby = new ElyByAuthProvider({ paths, http, logger, accounts });
+  const microsoft = new MicrosoftAuthProvider({
+    paths,
+    http,
+    logger,
+    safeStorage,
+    shell,
+    protocolReady: () => authProtocolRegistered,
+  });
+  if (!authProtocolRegistered) logger.warn('microsoft', 'Custom authentication URI registration failed.');
+  const authProviders = new AuthProviderRegistry([
+    new LocalVibeAuthProvider(accounts),
+    microsoft,
+    elyby,
+  ]);
+  const settings = new SettingsManager({ db, paths, logger });
+  settings.load();
+  const update = new UpdateService({
+    settings,
+    logger,
+    appVersion: APP_VERSION,
+    installDir: path.dirname(app.getPath('exe')),
+  });
+
+  const java = new JavaManager({
+    paths,
+    logger,
+    http,
+    onProgress: (data) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('java:progress', data);
+    },
+  });
+  const versions = new VersionManager({ paths, logger, http });
+  const download = new DownloadManager({ logger, http });
+  const install = new InstallManager({ paths, versionManager: versions, downloadManager: download, http, db, logger });
+  const modrinth = new ModrinthClient({ http, paths, logger });
+  const loaders = new LoaderManager({ paths, http, logger, installManager: install, modrinth, javaManager: java, versionManager: versions });
+  const skins = new SkinManager({ paths });
+  const skinMod = new SkinModManager({ paths, skins, loaders, installManager: install, logger, appRoot: app.getAppPath() });
+  skinMod.syncQuickSkinLibrary();
+  const music = new MusicLibrary({ paths, logger, appRoot: app.getAppPath() });
+  const accountSkins = new AccountSkinService({ paths, http, logger, skins, skinMod, microsoft });
+  const packImporter = new PackImporter({ paths, http, logger });
+  const launch = new LaunchManager({ paths, versionManager: versions, installManager: install, javaManager: java, http, logger, loaderManager: loaders, skinMod });
+
+  return { paths, logger, db, http, accounts, elyby, microsoft, authProviders, settings, java, versions, download, install, launch, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, recentSessions, update };
+}
+
+async function startup() {
+  services = createServices();
+  app.setAboutPanelOptions({
+    applicationName: APP_NAME,
+    applicationVersion: APP_VERSION,
+    copyright: 'VibeLauncher',
+  });
+  let anotherProviderRestored = false;
+  try {
+    const restored = await services.accounts.restore();
+    if (restored) {
+      anotherProviderRestored = true;
+      services.recentSessions.record(restored);
+      services.logger.info('app', `Session restored for ${restored.username}`);
+    } else {
+      const external = await services.elyby.restore();
+      if (external) {
+        anotherProviderRestored = true;
+        services.recentSessions.record(external);
+        services.logger.info('app', `Ely.by session restored for ${external.username}`);
+      }
+    }
+  } catch (error) {
+    services.logger.error('accounts', 'Failed to restore session', error);
+  }
+  const restoredMicrosoft = await services.microsoft.restore({ activate: !anotherProviderRestored });
+  if (restoredMicrosoft) {
+    services.recentSessions.record(restoredMicrosoft);
+    services.logger.info('app', `Microsoft session restored for ${restoredMicrosoft.username}`);
+  }
+  for (const url of pendingAuthUrls.splice(0)) services.microsoft.handleRedirectUrl(url);
+  cleanupIpc = registerIpc({ getWindow: () => mainWindow, services });
+  createWindow();
+  setTimeout(() => {
+    services.update.check().then((result) => {
+      if (result.available && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('update:available', result);
+      }
+    }).catch(() => {});
+  }, 8000);  services.versions.load()
+    .then((data) => {
+      const preferred = services.settings.get().lastVersionId || data.latest?.release;
+      if (preferred) services.versions.getDetails(preferred, { gameDir: services.settings.getGameDir() }).catch(() => {});
+    })
+    .catch((error) => services.logger.warn('versions', `Startup prefetch failed: ${error.message}`));
+}
+
+app.whenReady().then(startup).catch((error) => {
+  try { services?.logger?.error('startup', 'Fatal startup error', error); } catch {}
+  dialog.showErrorBox(`${APP_NAME}: ошибка запуска`, error.stack || error.message || String(error));
+  app.quit();
+});
+
+app.on('second-instance', (_event, commandLine) => {
+  for (const arg of commandLine || []) {
+    if (arg.startsWith(`${AUTH_PROTOCOL}://`)) {
+      if (services?.microsoft?.handleRedirectUrl(arg)) continue;
+      pendingAuthUrls.push(arg);
+    }
+  }
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
+
+app.on('window-all-closed', () => {
+  app.quit();
+});
+
+app.on('before-quit', () => {
+  try {
+    if (services?.launch?.isRunning()) {
+      services.launch.stop().catch(() => {});
+    }
+  } catch {}
+});
+
+app.on('will-quit', () => {
+  try { cleanupIpc?.(); } catch {}
+  try { services?.db?.close(); } catch {}
+  try { services?.logger?.info('app', 'VibeLauncher stopped'); } catch {}
+});
+
+process.on('uncaughtException', (error) => {
+  try { services?.logger?.error('app', 'Uncaught exception', error); } catch {}
+});
+
+process.on('unhandledRejection', (error) => {
+  try { services?.logger?.error('app', 'Unhandled rejection', error); } catch {}
+});
+
+if (!fs.existsSync(path.join(__dirname, 'ui', 'index.html'))) {
+  dialog.showErrorBox(`${APP_NAME}: файлы интерфейса не найдены`, 'ui/index.html отсутствует.');
+}
+
+

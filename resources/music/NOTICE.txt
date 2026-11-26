@@ -1,0 +1,5 @@
+Музыка: Millida Launcher
+https://github.com/millida/launcher/tree/main/media/music
+Файлы 01-starlight-city.mp3 и 02-chibi-ninja.mp3 взяты из открытого репозитория Millida Launcher (GPL-3.0).
+Авторы/правообладатели: участники проекта Millida. Файлы распространяются без изменений.
+Если вы не хотите распространять GPL-ассеты, удалите папку resources/music — плеер продолжит работать с локальными файлами пользователя.

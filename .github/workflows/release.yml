@@ -1,0 +1,69 @@
+name: Build VibeLauncher release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build portable
+        run: npm run build
+
+      - name: Build setup
+        run: npm run build:setup
+
+      - name: Prepare release files
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $tag = $env:GITHUB_REF_NAME
+          $setup = "dist/setup/VibeLauncher-Beta-Test-$version-Setup.exe"
+          if (!(Test-Path $setup)) { throw "Setup not found: $setup" }
+          $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          $name = Split-Path $setup -Leaf
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$name"
+          @{
+            version = $version
+            channel = "beta"
+            published_at = (Get-Date).ToUniversalTime().ToString("o")
+            notes = "VibeLauncher Beta-Test $version"
+            url = $base
+            sha256 = $sha
+            minimum_version = "3.0.0"
+          } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 latest.json
+          "SHA256 $sha  $name" | Set-Content -Encoding utf8 CHECKSUMS.txt
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $tag = $env:GITHUB_REF_NAME
+          $setup = "dist/setup/VibeLauncher-Beta-Test-$version-Setup.exe"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $setup latest.json CHECKSUMS.txt --clobber
+          } else {
+            gh release create $tag $setup latest.json CHECKSUMS.txt --title "VibeLauncher Beta-Test $version" --notes "VibeLauncher Beta-Test $version"
+          }
