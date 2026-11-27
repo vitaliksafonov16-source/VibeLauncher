@@ -7,7 +7,17 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app" id="app">
+  <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3z"/></symbol>
+  <symbol id="i-builds" viewBox="0 0 24 24"><path d="M4 4h16v4H4zm0 6h16v4H4zm0 6h16v4H4z"/></symbol>
+  <symbol id="i-catalog" viewBox="0 0 24 24"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></symbol>
+  <symbol id="i-content" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v12H3z"/></symbol>
+  <symbol id="i-skins" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></symbol>
+  <symbol id="i-modrinth" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 3L6 8.5v7L12 19l6-3.5v-7z"/></symbol>
+  <symbol id="i-console" viewBox="0 0 24 24"><path d="M3 4h18v16H3zm3 4 4 4-4 4 2 2 6-6-6-6zm7 8h5v2h-5z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="m12 2 2 2 3 .5.5 3 2 2-2 2-.5 3-3 .5-2 2-2-2-3-.5-.5-3-2-2 2-2 .5-3 3-.5zm0 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></symbol>
+</svg>
+<div class="app" id="app">
     <header class="titlebar" data-tauri-drag-region>
       <div class="titlebar-brand"><img src="assets/icon.png" alt="" /><span>VibeLauncher</span><small>JAVA EDITION</small><b>TAURI 5.0 · ALPHA</b></div>
       <div class="titlebar-controls"><button data-window="minimize">—</button><button data-window="close">×</button></div>
@@ -17,18 +27,18 @@
       <aside class="sidebar">
         <button class="sidebar-brand" data-page="home"><img src="assets/icon.png" alt="" /><span><strong>VIBE</strong><small>LAUNCHER</small></span></button>
         <nav>
-          <button class="nav active" data-page="home"><i>⌂</i>Главная</button>
-          <button class="nav" data-page="builds"><i>▤</i>Мои сборки</button>
-          <button class="nav" data-page="catalog"><i>▦</i>Каталог</button>
-          <button class="nav" data-page="content"><i>□</i>Контент</button>
-          <button class="nav" data-page="skins"><i>◉</i>Скины</button>
-          <button class="nav" data-page="modrinth"><i>▣</i>Modrinth</button>
+          <button class="nav active" data-page="home"><svg class="ico"><use href="#i-home"/></svg>Главная</button>
+          <button class="nav" data-page="builds"><svg class="ico"><use href="#i-builds"/></svg>Мои сборки</button>
+          <button class="nav" data-page="catalog"><svg class="ico"><use href="#i-catalog"/></svg>Каталог</button>
+          <button class="nav" data-page="content"><svg class="ico"><use href="#i-content"/></svg>Контент</button>
+          <button class="nav" data-page="skins"><svg class="ico"><use href="#i-skins"/></svg>Скины</button>
+          <button class="nav" data-page="modrinth"><svg class="ico"><use href="#i-modrinth"/></svg>Modrinth</button>
         </nav>
         <div class="selected-world"><span>ТВОЙ МИР</span><b id="sideVersion">—</b><small id="sideType">—</small></div>
         <div class="side-spacer"></div>
-        <button class="nav" data-page="console"><i>›_</i>Консоль</button>
-        <button class="nav" data-page="settings"><i>⚙</i>Настройки</button>
-        <div class="account-chip"><span class="skin-head"></span><div><b id="sideAccount">Гость</b><small>локальный аккаунт</small></div><button id="openData" title="Открыть data">⇥</button></div>
+        <button class="nav" data-page="console"><svg class="ico"><use href="#i-console"/></svg>Консоль</button>
+        <button class="nav" data-page="settings"><svg class="ico"><use href="#i-settings"/></svg>Настройки</button>
+        <div class="account-chip"><span class="skin-head"></span><div><b id="sideAccount">Гость</b><small id="sideAccountState">нажми, чтобы войти</small></div><button id="loginButton" title="Войти">→</button></div>
       </aside>
 
       <main class="content">
@@ -72,11 +82,34 @@
       </main>
     </div>
 
+    <div id="miniPlayer" class="mini-player">
+      <div class="mp-cover">V</div>
+      <div class="mp-info"><b>chibi ninja</b><span>Millida</span></div>
+      <button class="mp-btn" id="mpPrev">◀◀</button>
+      <button class="mp-btn mp-play" id="mpPlay">▶</button>
+      <button class="mp-btn" id="mpNext">▶▶</button>
+      <div class="mp-line"><span></span></div>
+      <button class="mp-hide" id="mpHide" title="Скрыть плеер">⌄</button>
+    </div>
+    <button id="mpShow" class="btn" title="Показать плеер">♫</button>
     <footer class="statusbar"><span><i class="status-dot"></i><b id="statusText">Rust core connected</b></span><span id="statusRight">VibeLauncher 5.0 Alpha · Tauri + Rust</span></footer>
   </div>
 
   <div id="commandPalette" class="command-palette hidden"><div class="command-box"><input id="commandInput" placeholder="Куда идём? Ctrl+K" /><div id="commandList"></div></div></div>
   <div id="onboarding" class="onboarding hidden"><div class="onboarding-card"><button id="onboardingSkip">ПРОПУСТИТЬ</button><div class="onboarding-orb"></div><div class="onboarding-copy"><small class="eyebrow" id="onboardingStep">01 / 03</small><h2 id="onboardingTitle">Твой мир. Совсем рядом.</h2><p id="onboardingText">Tauri 5.0 Alpha — это Rust-ядро, которое читает данные 4.0.0 и готовится стать быстрее.</p><button class="btn play" id="onboardingNext">Далее</button></div></div></div>
+  <div id="authModal" class="onboarding hidden">
+    <div class="auth-card">
+      <button id="authClose" class="auth-close">×</button>
+      <small class="eyebrow">LOCAL ACCOUNT / SCRYPT</small>
+      <h2 id="authTitle">Вход</h2>
+      <p class="muted">Локальный аккаунт хранится в той же SQLite 4.0.0. Пароль не покидает компьютер.</p>
+      <label class="field">Логин<input id="authUsername" autocomplete="username" /></label>
+      <label class="field">Пароль<input id="authPassword" type="password" autocomplete="current-password" /></label>
+      <div id="authError" class="auth-error"></div>
+      <button class="btn play" id="authSubmit">Войти</button>
+      <button class="link auth-switch" id="authSwitch">Создать аккаунт</button>
+    </div>
+  </div>
   <div id="toast" class="toast hidden"></div>
   <script src="app.js"></script>
 </body>

@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde_json::{json, Value};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use rand::RngCore;
+use scrypt::{scrypt, Params as ScryptParams};
 use std::env;
 use std::fs;
 use std::fs::File;
@@ -560,6 +563,129 @@ fn launch_stop(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+fn now_secs() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn hash_password(password: &str) -> Result<String, String> {
+    let mut salt = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut salt);
+    let params = ScryptParams::new(14, 8, 1, 64).map_err(|error| error.to_string())?;
+    let mut key = [0u8; 64];
+    scrypt(password.as_bytes(), &salt, &params, &mut key).map_err(|error| error.to_string())?;
+    Ok(format!("scrypt$16384$8$1${}${}", STANDARD.encode(salt), STANDARD.encode(key)))
+}
+
+fn verify_password(password: &str, encoded: &str) -> bool {
+    let parts: Vec<&str> = encoded.split('$').collect();
+    if parts.len() != 6 || parts[0] != "scrypt" {
+        return false;
+    }
+    let (Ok(log_n), Ok(r), Ok(p)) = (parts[1].parse::<u8>(), parts[2].parse::<u32>(), parts[3].parse::<u32>()) else {
+        return false;
+    };
+    let Ok(salt) = STANDARD.decode(parts[4]) else { return false; };
+    let Ok(expected) = STANDARD.decode(parts[5]) else { return false; };
+    let Ok(params) = ScryptParams::new(log_n, r, p, expected.len()) else { return false; };
+    let mut key = vec![0u8; expected.len()];
+    if scrypt(password.as_bytes(), &salt, &params, &mut key).is_err() {
+        return false;
+    }
+    key == expected
+}
+
+fn new_session(root: &Path, user_id: i64) -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    let token = STANDARD.encode(bytes);
+    let conn = rusqlite::Connection::open(root.join("launcher.db")).map_err(|error| error.to_string())?;
+    let now = now_secs();
+    conn.execute(
+        "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)",
+        rusqlite::params![token, user_id, format!("{now}Z"), format!("{}Z", now + 30 * 24 * 3600)],
+    ).map_err(|error| error.to_string())?;
+    Ok(token)
+}
+
+#[tauri::command]
+fn auth_login(username: String, password: String) -> Result<Value, String> {
+    let root = data_root();
+    let conn = rusqlite::Connection::open(root.join("launcher.db")).map_err(|error| error.to_string())?;
+    let row = conn.query_row(
+        "SELECT id, username, password_hash FROM users WHERE username = ?1 COLLATE NOCASE",
+        [username.trim()],
+        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)),
+    ).map_err(|_| "Неверный логин или пароль.".to_string())?;
+    if !verify_password(&password, &row.2) {
+        return Err("Неверный логин или пароль.".into());
+    }
+    conn.execute("UPDATE users SET last_login_at = ?1 WHERE id = ?2", rusqlite::params![now_secs().to_string(), row.0]).ok();
+    let token = new_session(&root, row.0)?;
+    Ok(json!({ "token": token, "user": { "id": row.0, "username": row.1 } }))
+}
+
+#[tauri::command]
+fn auth_register(username: String, password: String) -> Result<Value, String> {
+    let username = username.trim();
+    if !(3..=20).contains(&username.chars().count()) || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err("Логин: 3–20 символов, буквы, цифры и _.".into());
+    }
+    if password.chars().count() < 6 {
+        return Err("Пароль должен быть не короче 6 символов.".into());
+    }
+    let root = data_root();
+    let conn = rusqlite::Connection::open(root.join("launcher.db")).map_err(|error| error.to_string())?;
+    let exists: i64 = conn.query_row("SELECT COUNT(*) FROM users WHERE username = ?1 COLLATE NOCASE", [username], |row| row.get(0)).unwrap_or(0);
+    if exists > 0 {
+        return Err("Такой аккаунт уже существует.".into());
+    }
+    let hash = hash_password(&password)?;
+    conn.execute(
+        "INSERT INTO users (username, password_hash, created_at, last_login_at) VALUES (?1, ?2, ?3, ?3)",
+        rusqlite::params![username, hash, now_secs().to_string()],
+    ).map_err(|error| error.to_string())?;
+    let id = conn.last_insert_rowid();
+    let token = new_session(&root, id)?;
+    Ok(json!({ "token": token, "user": { "id": id, "username": username } }))
+}
+
+#[tauri::command]
+fn auth_session(token: String) -> Value {
+    let root = data_root();
+    let Ok(conn) = rusqlite::Connection::open_with_flags(root.join("launcher.db"), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
+        return Value::Null;
+    };
+    let result = conn.query_row(
+        "SELECT users.id, users.username FROM sessions JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ?1 AND sessions.expires_at > ?2",
+        rusqlite::params![token, format!("{}Z", now_secs())],
+        |row| Ok(json!({ "id": row.get::<_, i64>(0)?, "username": row.get::<_, String>(1)? })),
+    );
+    result.unwrap_or(Value::Null)
+}
+
+#[tauri::command]
+fn auth_logout(token: String) -> Result<(), String> {
+    let conn = rusqlite::Connection::open(data_root().join("launcher.db")).map_err(|error| error.to_string())?;
+    conn.execute("DELETE FROM sessions WHERE token_hash = ?1", [token]).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn apply_skin(root: String, version_id: String, skin: String, username: String) -> Result<Value, String> {
+    let source = PathBuf::from(&root).join("skins").join(&skin);
+    if !source.is_file() {
+        return Err("PNG-скин не найден.".into());
+    }
+    let safe = username.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect::<String>();
+    let target = PathBuf::from(&root)
+        .join("instances").join(&version_id)
+        .join("CustomSkinLoader").join("LocalSkin").join("skins")
+        .join(format!("{safe}.png"));
+    fs::create_dir_all(target.parent().unwrap()).map_err(|error| error.to_string())?;
+    fs::copy(&source, &target).map_err(|error| error.to_string())?;
+    Ok(json!({ "path": target.to_string_lossy(), "username": safe }))
+}
+
 #[tauri::command]
 fn app_info() -> Value {
     let root = data_root();
@@ -630,7 +756,12 @@ fn main() {
             skins_list,
             launch_game,
             launch_status,
-            launch_stop
+            launch_stop,
+            auth_login,
+            auth_register,
+            auth_session,
+            auth_logout,
+            apply_skin
         ])
         .run(tauri::generate_context!())
         .expect("error while running VibeLauncher Alpha");

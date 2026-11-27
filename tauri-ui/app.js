@@ -14,6 +14,8 @@ let settings = { theme: 'forest', accent: '', glassMode: 'soft', memoryMb: 4096,
 let page = 'home';
 let running = false;
 let launchLog = '';
+let activeUser = null;
+let authMode = 'login';
 
 function toast(message) {
   const el = $('toast');
@@ -84,15 +86,18 @@ function makeCard(title, subtitle, tag, actions = []) {
 function render() {
   const versions = state?.versions || [];
   if (!selectedVersion || !versions.some((v) => v.id === selectedVersion)) {
-    selectedVersion = versions.find((v) => v.installed)?.id || versions[0]?.id || null;
+    selectedVersion = (settings.lastVersionId && versions.some((v) => v.id === settings.lastVersionId))
+      ? settings.lastVersionId
+      : (versions.find((v) => v.installed)?.id || versions[0]?.id || null);
   }
   const current = versions.find((v) => v.id === selectedVersion);
   $('sideVersion').textContent = selectedVersion || '—';
   $('sideType').textContent = current ? `${current.type} · ${current.installed ? 'installed' : 'local'}` : 'нет выбранной';
   $('heroVersion').textContent = selectedVersion || '—';
   $('heroType').textContent = current?.type || '—';
-  $('sideAccount').textContent = state?.accounts?.[0]?.username || 'Гость';
-  $('helloBtn').textContent = `Привет, ${state?.accounts?.[0]?.username || 'гость'}`;
+  $('sideAccount').textContent = activeUser?.username || state?.accounts?.[0]?.username || 'Гость';
+  $('sideAccountState').textContent = activeUser ? 'локальный аккаунт · онлайн' : (state?.accounts?.length ? 'нажми, чтобы войти' : 'нажми, чтобы создать');
+  $('helloBtn').textContent = `Привет, ${activeUser?.username || state?.accounts?.[0]?.username || 'гость'}`;
   $('versionSelect').replaceChildren();
   for (const version of versions) {
     const option = document.createElement('option');
@@ -123,7 +128,7 @@ function render() {
     $('buildsGrid').innerHTML = '<div class="card"><b>Версии не найдены</b><p class="muted">Установи 4.0.0 и укажи её data через VIBE_DATA_DIR.</p></div>';
     $('catalogList').innerHTML = '<div class="card"><b>Локальных версий нет.</b><p class="muted">Tauri Alpha читает только существующие данные.</p></div>';
   }
-  $('playBtn').disabled = !current?.installed || !state?.accounts?.length || running;
+  $('playBtn').disabled = !current?.installed || !(activeUser || state?.accounts?.length) || running;
   $('stopBtn').classList.toggle('hidden', !running);
   $('playBtn').classList.toggle('hidden', running);
   $('installBuild').disabled = !current || running;
@@ -199,7 +204,16 @@ async function loadSkins() {
     const list = await call('skins_list', { root: state?.dataRoot });
     $('skinsGrid').replaceChildren();
     for (const skin of list) {
-      $('skinsGrid').append(makeCard(skin.name, `${Math.round((skin.size || 0) / 1024)} КБ`, 'PNG', [['Применить', () => toast('Alpha: установка скина будет на следующем этапе')]]));
+      $('skinsGrid').append(makeCard(skin.name, `${Math.round((skin.size || 0) / 1024)} КБ`, 'PNG', [
+        ['Применить', async () => {
+          try {
+            const user = activeUser?.username || state?.accounts?.[0]?.username;
+            if (!user) return toast('Сначала войди в аккаунт');
+            await call('apply_skin', { root: state.dataRoot, versionId: selectedVersion, skin: skin.name, username: user });
+            toast('Скин скопирован в CustomSkinLoader. Включи моды и запусти игру.');
+          } catch (error) { toast(error.message || String(error)); }
+        }],
+      ]));
     }
     if (!list.length) $('skinsGrid').innerHTML = '<div class="card"><b>Скинов нет</b><p class="muted">Импорт скинов перенесём после аккаунтов.</p></div>';
   } catch (error) { toast(error.message); }
@@ -208,6 +222,11 @@ async function loadSkins() {
 async function refresh() {
   try {
     state = await call('load_dashboard');
+    const token = localStorage.getItem('vibe-token');
+    if (token) {
+      activeUser = await call('auth_session', { token });
+      if (!activeUser) localStorage.removeItem('vibe-token');
+    }
     settings = { ...settings, ...(state.settings || {}), gameDir: state.settings?.gameDir || state.gameDir || '' };
     settings.theme = settings.theme || 'forest';
     settings.glassMode = settings.glassMode || 'soft';
@@ -284,7 +303,12 @@ async function saveSettings() {
 }
 
 document.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.page)));
-$('versionSelect').addEventListener('change', (event) => { selectedVersion = event.target.value; render(); });
+$('versionSelect').addEventListener('change', (event) => {
+  selectedVersion = event.target.value;
+  settings = { ...settings, lastVersionId: selectedVersion };
+  call('save_settings', { patch: { lastVersionId: selectedVersion } }).catch(() => {});
+  render();
+});
 $('refreshBuilds').addEventListener('click', refresh);
 $('refreshCatalog').addEventListener('click', refresh);
 $('refreshContent').addEventListener('click', loadContent);
@@ -301,7 +325,7 @@ $('refreshConsole').addEventListener('click', loadConsole);
 $('saveSettings').addEventListener('click', saveSettings);
 $('glassMode').addEventListener('change', () => { settings = { ...settings, glassMode: $('glassMode').value }; applyTheme(); });
 $('accentColor').addEventListener('input', () => { settings = { ...settings, accent: $('accentColor').value }; applyTheme(); });
-$('openData').addEventListener('click', () => call('open_path', { path: state?.dataRoot }).catch((e) => toast(e.message)));
+$('openData')?.addEventListener('click', () => call('open_path', { path: state?.dataRoot }).catch((e) => toast(e.message)));
 $('playBtn').addEventListener('click', launchGame);
 $('stopBtn').addEventListener('click', stopGame);
 $('installBuild').addEventListener('click', () => toast('Alpha: установка Minecraft будет на этапе 3'));
@@ -336,6 +360,49 @@ $('commandInput').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') document.querySelector('.command-item:not([style*="none"])')?.click();
 });
 $('commandPalette').addEventListener('click', (event) => { if (event.target === $('commandPalette')) $('commandPalette').classList.add('hidden'); });
+function openAuth(register = false) {
+  authMode = register ? 'register' : 'login';
+  $('authTitle').textContent = register ? 'Регистрация' : 'Вход';
+  $('authSubmit').textContent = register ? 'Создать аккаунт' : 'Войти';
+  $('authSwitch').textContent = register ? 'У меня уже есть аккаунт' : 'Создать аккаунт';
+  $('authError').textContent = '';
+  $('authUsername').value = '';
+  $('authPassword').value = '';
+  $('authModal').classList.remove('hidden');
+  $('authUsername').focus();
+}
+$('loginButton').addEventListener('click', async () => {
+  if (activeUser) {
+    if (!confirm(`Выйти из ${activeUser.username}?`)) return;
+    const token = localStorage.getItem('vibe-token');
+    if (token) await call('auth_logout', { token }).catch(() => {});
+    localStorage.removeItem('vibe-token');
+    activeUser = null;
+    render();
+    return;
+  }
+  openAuth(false);
+});
+$('authClose').addEventListener('click', () => $('authModal').classList.add('hidden'));
+$('authSwitch').addEventListener('click', () => openAuth(authMode !== 'register'));
+$('authSubmit').addEventListener('click', async () => {
+  const username = $('authUsername').value.trim();
+  const password = $('authPassword').value;
+  $('authError').textContent = '';
+  try {
+    const result = await call(authMode === 'register' ? 'auth_register' : 'auth_login', { username, password });
+    localStorage.setItem('vibe-token', result.token);
+    activeUser = result.user;
+    $('authModal').classList.add('hidden');
+    state = await call('load_dashboard');
+    render();
+    toast(authMode === 'register' ? 'Аккаунт создан' : `С возвращением, ${activeUser.username}`);
+  } catch (error) {
+    $('authError').textContent = error.message || String(error);
+  }
+});
+$('authPassword').addEventListener('keydown', (event) => { if (event.key === 'Enter') $('authSubmit').click(); });
+
 document.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
@@ -348,6 +415,15 @@ document.addEventListener('keydown', (event) => {
 
 $('onboardingSkip').addEventListener('click', () => { localStorage.setItem('vibe-tauri-onboarding', '1'); $('onboarding').classList.add('hidden'); });
 $('onboardingNext').addEventListener('click', () => { localStorage.setItem('vibe-tauri-onboarding', '1'); $('onboarding').classList.add('hidden'); toast('Добро пожаловать в Tauri Alpha'); });
+
+$('mpHide').addEventListener('click', () => { $('miniPlayer').classList.add('hidden-player'); $('mpShow').classList.add('visible'); });
+$('mpShow').addEventListener('click', () => { $('miniPlayer').classList.remove('hidden-player'); $('mpShow').classList.remove('visible'); });
+$('mpPlay').addEventListener('click', () => {
+  const button = $('mpPlay');
+  button.textContent = button.textContent === '▶' ? '❚❚' : '▶';
+});
+$('mpPrev').addEventListener('click', () => toast('Плеер: предыдущий трек'));
+$('mpNext').addEventListener('click', () => toast('Плеер: следующий трек'));
 
 document.querySelectorAll('[data-window]').forEach((button) => button.addEventListener('click', async () => {
   const current = window.__TAURI__?.window?.getCurrentWindow?.();

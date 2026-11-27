@@ -66,8 +66,17 @@ button { cursor: pointer; }
 .btn { border: 1px solid var(--line-strong, #5a6b48); background: #303a28; color: var(--soft); padding: 9px 12px; font: 10px var(--mono); }
 .btn:hover { border-color: var(--accent); color: var(--text); }
 .btn.play { background: color-mix(in srgb, var(--accent) 28%, var(--surface2)); border-color: var(--accent-dim); color: var(--text); font-family: var(--pixel); font-size: 16px; padding: 8px 15px; }
-.btn:disabled { opacity: .45; cursor: default; }
+.svg-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.ico { width: 16px; height: 16px; fill: currentColor; flex: 0 0 16px; }
+.nav i { display: none; }
+.auth-card { position: relative; width: min(430px, 86vw); background: var(--surface); border: 1px solid var(--line); padding: 28px; box-shadow: var(--shadow); }
+.auth-card h2 { margin: 4px 0 6px; font: 700 30px var(--pixel); }
+.auth-close { position: absolute; right: 10px; top: 8px; border: 0; background: transparent; color: var(--muted); font-size: 20px; }
+.auth-error { min-height: 18px; color: #ff9f91; font-size: 11px; }
+.auth-switch { margin-top: 12px; padding: 0; }
+
 .btn.stop { border-color: color-mix(in srgb, #d95a4f 60%, var(--line)); color: #ffd4cd; }
+.btn:disabled { opacity: .45; cursor: default; }
 .hero-card { position: relative; height: 272px; overflow: hidden; border: 1px solid #33402b; margin-bottom: 14px; box-shadow: var(--shadow); background: #1a2614; }
 .hero-scene { position: absolute; inset: 0; background: linear-gradient(#31445b, #9aa98c 55%, #4b5d3c 55%); overflow: hidden; }
 .hero-scene .sun { position: absolute; width: 56px; height: 56px; left: 68%; top: 32px; background: #e3c687; box-shadow: 0 0 50px #e3c687; opacity: .55; }
@@ -126,7 +135,22 @@ button { cursor: pointer; }
 .theme-card strong { display: block; font-size: 10px; }
 .theme-card small { color: var(--muted); font-size: 8px; }
 .hero-empty b { font: 20px var(--pixel); }
-.statusbar { display: flex; align-items: center; justify-content: space-between; padding: 0 14px; background: #090d08; border-top: 1px solid #202a1a; color: var(--muted); font: 9px var(--mono); }
+.mini-player { position: fixed; left: 50%; bottom: 38px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 9px; width: min(660px, 70vw); padding: 8px 10px; background: color-mix(in srgb, var(--surface2) 94%, #000); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.35); transition: transform .2s ease, opacity .2s ease; }
+.mini-player.hidden-player { transform: translate(-50%, 120%); opacity: 0; pointer-events: none; }
+.mp-cover { width: 32px; height: 32px; display: grid; place-items: center; background: var(--deep); border: 1px solid var(--line); color: var(--accent); font: 15px var(--pixel); }
+.mp-info { min-width: 120px; }
+.mp-info b { display: block; font: 11px var(--pixel); }
+.mp-info span { color: var(--muted); font: 8px var(--mono); }
+.mp-btn { border: 1px solid var(--line); background: var(--surface); color: var(--soft); width: 27px; height: 25px; font-size: 9px; }
+.mp-btn:hover { border-color: var(--accent); }
+.mp-play { color: var(--accent); }
+.mp-line { flex: 1; height: 4px; background: var(--deep); }
+.mp-line span { display: block; height: 100%; width: 38%; background: var(--accent-dim); }
+.mp-hide { border: 0; background: transparent; color: var(--muted); font-size: 16px; }
+#mpShow { position: fixed; right: 18px; bottom: 38px; z-index: 61; display: none; }
+#mpShow.visible { display: block; }
+ align-items: center; justify-content: space-between; padding: 0 14px; background: #090d08; border-top: 1px solid #202a1a; color: var(--muted); font: 9px var(--mono); }
+.statusbar { display: flex; align-items: center; justify-content: space-between; padding: 0 14px; background: var(--deep); border-top: 1px solid var(--line); color: var(--muted); font: 9px var(--mono); }
 .statusbar span { display: flex; align-items: center; gap: 7px; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
 .toast { position: fixed; right: 18px; bottom: 42px; z-index: 90; max-width: 430px; padding: 11px 14px; background: #26331e; border: 1px solid var(--accent); color: var(--text); font-size: 11px; }
