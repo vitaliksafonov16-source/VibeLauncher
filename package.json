@@ -1,8 +1,8 @@
 {
   "name": "vibelauncher",
   "productName": "VibeLauncher",
-  "version": "3.0.0",
-  "description": "VibeLauncher Beta-Test 3.0.0 - Minecraft launcher with themes, onboarding and cloud accounts",
+  "version": "3.5.0",
+  "description": "VibeLauncher Beta-Test 3.5.0 - Minecraft launcher with themes, onboarding and cloud accounts",
   "main": "main.js",
   "author": "VibeLauncher",
   "license": "MIT",

@@ -20,6 +20,8 @@ function patch(file, pattern, replacement) {
 }
 
 patch('package.json', /"version": "\d+\.\d+\.\d+"/, `"version": "${version}"`);
+patch('package-lock.json', /"version": "\d+\.\d+\.\d+"/g, `"version": "${version}"`);
+patch('package-lock.json', /"version": "\d+\.\d+\.\d+"/, `"version": "${version}"`);
 patch('package.json', /"description": "VibeLauncher Beta-Test \d+\.\d+\.\d+[^"]*"/, `"description": "VibeLauncher Beta-Test ${version} - Minecraft launcher with themes, onboarding and cloud accounts"`);
 patch('src/shared/constants.js', /const APP_VERSION = '\d+\.\d+\.\d+';/, `const APP_VERSION = '${version}';`);
 patch('src/shared/constants.js', /const APP_BUILD = '\d+\.\d+\.\d+';/, `const APP_BUILD = '${version}';`);
@@ -27,8 +29,8 @@ patch('installer/Setup.cs', /Title = "VibeLauncher Setup — Beta-Test \d+\.\d+\
 patch('installer/Setup.cs', /beta-test\s+\(\d+\.\d+\.\d+\)/g, `beta-test (${version})`);
 patch('installer/Setup.cs', /VibeLauncher Beta-Test \d+\.\d+\.\d+/g, `VibeLauncher Beta-Test ${version}`);
 patch('installer/build-setup.ps1', /VibeLauncher-Beta-Test-\d+\.\d+\.\d+-Setup\.exe/g, `VibeLauncher-Beta-Test-${version}-Setup.exe`);
-patch('ui/index.html', /3\.0\.0/g, version);
-patch('README.md', /3\.0\.0/g, version);
+patch('ui/index.html', /\b3\.0\.0\b/g, version);
+patch('README.md', /\b3\.0\.0\b/g, version);
 
 console.log(`${dry ? 'Будет обновлено' : 'Обновлено'}: ${changes.length ? changes.join(', ') : 'ничего'}`);
 console.log(`Версия: ${version}`);

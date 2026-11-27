@@ -76,7 +76,7 @@ namespace VibeLauncherSetup
         public SetupWindow()
         {
             installDir = defaultDir;
-            Title = "VibeLauncher Setup — Beta-Test 3.0.0";
+            Title = "VibeLauncher Setup — Beta-Test 3.5.0";
             Width = 1280;
             Height = 800;
             MinWidth = 1280;
@@ -247,7 +247,7 @@ namespace VibeLauncherSetup
             var text = T("Все системы в порядке", 11, B("#9FBA81"));
             text.Margin = new Thickness(11, 0, 0, 0);
             text.VerticalAlignment = VerticalAlignment.Center;
-            var version = T("beta-test (3.0.0)", 11, B("#8B9381"));
+            var version = T("beta-test (3.5.0)", 11, B("#8B9381"));
             version.HorizontalAlignment = HorizontalAlignment.Right;
             version.VerticalAlignment = VerticalAlignment.Center;
             version.Margin = new Thickness(0, 0, 18, 0);
@@ -280,7 +280,7 @@ namespace VibeLauncherSetup
             Canvas.SetLeft(sub, 56); Canvas.SetTop(sub, 356); canvas.Children.Add(sub);
 
             var chip = new Border { Width = 250, Height = 36, Background = B("#0D100B"), BorderBrush = B("#20241B"), BorderThickness = new Thickness(1) };
-            var inner = new Border { Margin = new Thickness(2), Background = B("#293222"), BorderBrush = B("#657057"), BorderThickness = new Thickness(1, 1, 0, 0), Child = T("beta-test  (3.0.0)", 12, Accent2, null, "Consolas") };
+            var inner = new Border { Margin = new Thickness(2), Background = B("#293222"), BorderBrush = B("#657057"), BorderThickness = new Thickness(1, 1, 0, 0), Child = T("beta-test (3.5.0)", 12, Accent2, null, "Consolas") };
             ((TextBlock)inner.Child).Margin = new Thickness(14, 0, 0, 0);
             ((TextBlock)inner.Child).VerticalAlignment = VerticalAlignment.Center;
             chip.Child = inner;
@@ -618,7 +618,7 @@ namespace VibeLauncherSetup
                 RenderProgress(totalBytes, totalBytes, "resources.pak", 0, overall.Elapsed);
                 if (!silent) CreateShortcuts();
                 File.WriteAllText(IOPath.Combine(installDir, "VibeLauncher-setup.txt"),
-                    "VibeLauncher Beta-Test 3.0.0" + Environment.NewLine +
+                    "VibeLauncher Beta-Test 3.5.0" + Environment.NewLine +
                     "Установлено: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine +
                     "Папка: " + installDir + Environment.NewLine);
                 installed = true;

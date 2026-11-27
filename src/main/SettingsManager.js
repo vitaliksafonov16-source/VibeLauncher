@@ -19,7 +19,7 @@ const DEFAULTS = {
   panorama: '',
   onboardingDone: false,
   compactMode: false,
-  updateRepo: '',
+  updateRepo: 'vitaliksafonov16-source/VibeLauncher',
 };
 
 class SettingsError extends Error {

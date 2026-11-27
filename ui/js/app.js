@@ -395,9 +395,9 @@ async function boot() {
       if (data?.level === 'error') setStatus(data.message);
     });
 
-    $('titlebarBuild').textContent = 'Beta-Test · 3.0.0';
-    $('statusRight').textContent = `${info.name} · Beta-Test 3.0.0`;
-    document.title = `${info.name} · Beta-Test 3.0.0`;
+    $('titlebarBuild').textContent = `Beta-Test · ${info.version}`;
+    $('statusRight').textContent = `${info.name} · Beta-Test ${info.version}`;
+    document.title = `${info.name} · Beta-Test ${info.version}`;
 
     if (!store.get().user) {
       setStatus('Войдите в аккаунт VibeLauncher');
