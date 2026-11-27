@@ -1,0 +1,18 @@
+[package]
+name = "vibelauncher-tauri"
+version = "5.0.0"
+description = "VibeLauncher 5.0 Alpha (Tauri + Rust)"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+dirs = "6"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

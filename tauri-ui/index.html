@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VibeLauncher 5.0 Alpha</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="titlebar" data-tauri-drag-region>
+      <div class="brand"><img src="assets/icon.png" alt="" /><b>VIBE</b><span>LAUNCHER</span></div>
+      <div class="alpha">TAURI 5.0 · ALPHA</div>
+      <div class="window-controls"><button data-window="minimize">—</button><button data-window="close">×</button></div>
+    </header>
+
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="eyebrow">RUST CORE</div>
+        <button class="nav active" data-tab="overview">Обзор</button>
+        <button class="nav" data-tab="accounts">Аккаунты</button>
+        <button class="nav" data-tab="versions">Версии</button>
+        <button class="nav" data-tab="java">Java</button>
+        <button class="nav" data-tab="settings">Настройки</button>
+        <div class="side-note">4.0.0 Electron остаётся стабильной веткой.</div>
+      </aside>
+
+      <main class="content">
+        <section class="view active" data-view="overview">
+          <div class="hero">
+            <div>
+              <div class="eyebrow">VIBELAUNCHER / NEXT</div>
+              <h1>Быстрее.<br><span>Тише. Ржавее.</span></h1>
+              <p>Rust-ядро Tauri читает существующую папку data и не трогает установленную 4.0.0.</p>
+            </div>
+            <img src="assets/icon.png" alt="" />
+          </div>
+          <div class="stats">
+            <article><span>ДВИЖОК</span><b id="engine">—</b></article>
+            <article><span>ВЕРСИЯ</span><b id="version">—</b></article>
+            <article><span>АККАУНТЫ</span><b id="accountCount">—</b></article>
+            <article><span>ВЕРСИИ</span><b id="versionCount">—</b></article>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><div class="eyebrow">DATA ROOT</div><h2>Совместимость с 4.0.0</h2></div><button id="openData" class="btn">Открыть data</button></div>
+            <code id="dataRoot">—</code>
+            <div class="path"><span>GAME DIR</span><code id="gameDir">—</code><button id="openGame" class="link">открыть</button></div>
+          </div>
+        </section>
+
+        <section class="view" data-view="accounts">
+          <div class="page-head"><div><div class="eyebrow">SQLITE / USERS</div><h1>Аккаунты</h1></div><button id="refreshAccounts" class="btn">Обновить</button></div>
+          <div id="accountsList" class="list"></div>
+        </section>
+
+        <section class="view" data-view="versions">
+          <div class="page-head"><div><div class="eyebrow">VERSIONS / LOCAL</div><h1>Версии</h1></div><button id="refreshVersions" class="btn">Обновить</button></div>
+          <div id="versionsList" class="list"></div>
+        </section>
+
+        <section class="view" data-view="java">
+          <div class="page-head"><div><div class="eyebrow">RUNTIMES / ADOPTIUM</div><h1>Java</h1></div><button id="refreshJava" class="btn">Обновить</button></div>
+          <div id="javaList" class="list"></div>
+        </section>
+
+        <section class="view" data-view="settings">
+          <div class="page-head"><div><div class="eyebrow">SETTINGS / SHARED</div><h1>Настройки</h1></div><button id="saveSettings" class="btn primary">Сохранить</button></div>
+          <div class="card form">
+            <label>Папка игры<input id="gameDirInput" type="text" placeholder="C:\...\data" /></label>
+            <label>Память, МБ<input id="memoryInput" type="number" min="512" max="32768" step="512" /></label>
+            <p>Настройки пишутся в существующий <code>config/settings.json</code> и SQLite 4.0.0. Это Alpha: аккаунты и версии пока только читаются.</p>
+            <div id="saveStatus" class="muted"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <footer>VibeLauncher 5.0 Alpha · Rust + Tauri · <span id="status">загрузка…</span></footer>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

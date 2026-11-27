@@ -12,3 +12,7 @@ e2e*.log
 npm-install.log
 .DS_Store
 Thumbs.db
+
+src-tauri/target/
+src-tauri/gen/
+tauri-ui/node_modules/
