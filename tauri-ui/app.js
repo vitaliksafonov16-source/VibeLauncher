@@ -12,6 +12,8 @@ let state = null;
 let selectedVersion = null;
 let settings = { theme: 'forest', accent: '', glassMode: 'soft', memoryMb: 4096, gameDir: '' };
 let page = 'home';
+let running = false;
+let launchLog = '';
 
 function toast(message) {
   const el = $('toast');
@@ -121,9 +123,20 @@ function render() {
     $('buildsGrid').innerHTML = '<div class="card"><b>Версии не найдены</b><p class="muted">Установи 4.0.0 и укажи её data через VIBE_DATA_DIR.</p></div>';
     $('catalogList').innerHTML = '<div class="card"><b>Локальных версий нет.</b><p class="muted">Tauri Alpha читает только существующие данные.</p></div>';
   }
-  $('playBtn').disabled = !current?.installed;
-  $('installBuild').disabled = !current;
+  $('playBtn').disabled = !current?.installed || !state?.accounts?.length || running;
+  $('stopBtn').classList.toggle('hidden', !running);
+  $('playBtn').classList.toggle('hidden', running);
+  $('installBuild').disabled = !current || running;
   $('manageBuild').disabled = !current;
+  if (running) {
+    $('buildStatus').textContent = 'Minecraft запущен';
+    $('progressFill').style.width = '100%';
+    $('statusText').textContent = 'Minecraft запущен';
+  } else if (current?.installed) {
+    $('buildStatus').textContent = 'Установлена';
+    $('progressFill').style.width = '100%';
+    $('statusText').textContent = 'Rust core connected';
+  }
   fillSettings();
 }
 
@@ -161,6 +174,9 @@ async function loadContent() {
   try {
     const data = await call('instance_scan', { versionId: selectedVersion, gameDir: state.gameDir });
     $('contentPath').textContent = data.instancePath || '—';
+    $('toggleMods').textContent = data.modsEnabled ? 'Выключить моды' : `Включить моды${data.modsOff?.count ? ` (${data.modsOff.count})` : ''}`;
+    $('toggleMods').dataset.enabled = data.modsEnabled ? '1' : '0';
+    if (!data.modsEnabled) $('statusText').textContent = 'Моды выключены — скин-мод не загрузится';
     $('contentStats').replaceChildren();
     $('contentFolders').replaceChildren();
     for (const [key, label] of [['mods', 'Моды'], ['shaderpacks', 'Шейдеры'], ['resourcepacks', 'Ресурспаки'], ['saves', 'Миры']]) {
@@ -203,6 +219,50 @@ async function refresh() {
   }
 }
 
+async function launchGame() {
+  if (!selectedVersion) return toast('Сначала выбери версию');
+  if (!state?.accounts?.length) return toast('Нет локального аккаунта. Сначала войди в 4.0.0.');
+  if (!state?.versions?.find((v) => v.id === selectedVersion)?.installed) return toast('Версия не установлена');
+  $('statusText').textContent = 'Запускаем Minecraft…';
+  try {
+    const result = await call('launch_game', { versionId: selectedVersion, gameDir: state.gameDir });
+    running = true;
+    launchLog = result.log || '';
+    $('consoleBox').textContent = `[VibeLauncher Tauri] Minecraft ${result.versionId}\nJava: ${result.java}\nPID: ${result.pid}\nlog: ${result.log}\n\nЛог пишется в файл.`;
+    render();
+    pollLaunch();
+  } catch (error) {
+    $('statusText').textContent = 'Ошибка запуска';
+    toast(error.message || String(error));
+  }
+}
+
+let pollTimer;
+async function pollLaunch() {
+  clearTimeout(pollTimer);
+  if (!running) return;
+  try {
+    const data = await call('launch_status');
+    if (!data.running) {
+      running = false;
+      render();
+      $('statusText').textContent = `Minecraft завершён${data.exitCode != null ? ` · код ${data.exitCode}` : ''}`;
+      $('consoleBox').textContent += `\n\n[VibeLauncher Tauri] Игра завершена${data.exitCode != null ? `, код ${data.exitCode}` : ''}.`;
+      return;
+    }
+  } catch {}
+  pollTimer = setTimeout(pollLaunch, 1800);
+}
+
+async function stopGame() {
+  try {
+    await call('launch_stop');
+    running = false;
+    render();
+    $('statusText').textContent = 'Minecraft остановлен';
+  } catch (error) { toast(error.message || String(error)); }
+}
+
 async function saveSettings() {
   settings = {
     ...settings,
@@ -228,18 +288,27 @@ $('versionSelect').addEventListener('change', (event) => { selectedVersion = eve
 $('refreshBuilds').addEventListener('click', refresh);
 $('refreshCatalog').addEventListener('click', refresh);
 $('refreshContent').addEventListener('click', loadContent);
+$('toggleMods').addEventListener('click', async () => {
+  const enabled = $('toggleMods').dataset.enabled !== '1';
+  try {
+    await call('toggle_mods', { versionId: selectedVersion, gameDir: state.gameDir, enabled });
+    toast(enabled ? 'Моды включены' : 'Моды выключены');
+    await loadContent();
+  } catch (error) { toast(error.message || String(error)); }
+});
 $('refreshSkins').addEventListener('click', loadSkins);
 $('refreshConsole').addEventListener('click', loadConsole);
 $('saveSettings').addEventListener('click', saveSettings);
 $('glassMode').addEventListener('change', () => { settings = { ...settings, glassMode: $('glassMode').value }; applyTheme(); });
 $('accentColor').addEventListener('input', () => { settings = { ...settings, accent: $('accentColor').value }; applyTheme(); });
 $('openData').addEventListener('click', () => call('open_path', { path: state?.dataRoot }).catch((e) => toast(e.message)));
-$('playBtn').addEventListener('click', () => toast('Alpha: запуск Minecraft будет на этапе 3'));
+$('playBtn').addEventListener('click', launchGame);
+$('stopBtn').addEventListener('click', stopGame);
 $('installBuild').addEventListener('click', () => toast('Alpha: установка Minecraft будет на этапе 3'));
 $('manageBuild').addEventListener('click', () => navigate('builds'));
 
 async function loadConsole() {
-  $('consoleBox').textContent = `Rust core connected.\nData: ${state?.dataRoot || '—'}\nGame: ${state?.gameDir || '—'}\nVersions: ${state?.versions?.length || 0}\nAccounts: ${state?.accounts?.length || 0}\n\nAlpha: логи Minecraft появятся после переноса LaunchManager.`;
+  $('consoleBox').textContent = `Rust core connected.\nData: ${state?.dataRoot || '—'}\nGame: ${state?.gameDir || '—'}\nVersions: ${state?.versions?.length || 0}\nAccounts: ${state?.accounts?.length || 0}\n\n${launchLog ? `Launch log: ${launchLog}\n\n` : ''}Alpha: установка версий и Modrinth будут следующими.`;
 }
 
 const COMMANDS = [

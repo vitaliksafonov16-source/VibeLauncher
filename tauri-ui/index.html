@@ -41,7 +41,7 @@
             <div class="hero-version"><span>ВЫБРАНО</span><b id="heroVersion">—</b><small id="heroType">—</small></div>
           </div>
           <div class="launch-panel">
-            <div class="launch-top"><div><small class="eyebrow">ВЫБРАННАЯ СБОРКА</small><select id="versionSelect" class="select"></select></div><div class="launch-actions"><button class="btn" id="manageBuild">Управление</button><button class="btn" id="installBuild">Установить</button><button class="btn play" id="playBtn" disabled>▶ Играть</button></div></div>
+            <div class="launch-top"><div><small class="eyebrow">ВЫБРАННАЯ СБОРКА</small><select id="versionSelect" class="select"></select></div><div class="launch-actions"><button class="btn" id="manageBuild">Управление</button><button class="btn" id="installBuild">Установить</button><button class="btn stop hidden" id="stopBtn">■ Стоп</button><button class="btn play" id="playBtn" disabled>▶ Играть</button></div></div>
             <div class="build-meta"><span class="dot"></span><span id="buildStatus">Не установлена</span><span id="buildJava">Java —</span><span id="buildRam">RAM 4096 МБ</span></div>
             <div class="progress-line"><div id="progressFill"></div></div>
             <div class="progress-meta"><span>Alpha: установка и запуск будут на следующем этапе</span><b>0%</b></div>
@@ -55,7 +55,7 @@
 
         <section class="page" data-page="builds"><div class="page-head"><div><small class="eyebrow">БИБЛИОТЕКА / LOCAL</small><h1>Мои сборки</h1></div><button class="btn" id="refreshBuilds">Обновить</button></div><div id="buildsGrid" class="card-grid"></div></section>
         <section class="page" data-page="catalog"><div class="page-head"><div><small class="eyebrow">VERSIONS / LOCAL</small><h1>Каталог</h1></div><button class="btn" id="refreshCatalog">Обновить</button></div><div id="catalogList" class="list"></div></section>
-        <section class="page" data-page="content"><div class="page-head"><div><small class="eyebrow">CONTENT / INSTANCE</small><h1>Контент</h1></div><button class="btn" id="refreshContent">Обновить</button></div><div id="contentStats" class="card-grid"></div><div class="card"><h2>Папки</h2><p class="muted" id="contentPath">—</p><div id="contentFolders" class="list"></div></div></section>
+        <section class="page" data-page="content"><div class="page-head"><div><small class="eyebrow">CONTENT / INSTANCE</small><h1>Контент</h1></div><div class="head-actions"><button class="btn" id="toggleMods">Включить моды</button><button class="btn" id="refreshContent">Обновить</button></div></div><div id="contentStats" class="card-grid"></div><div class="card"><h2>Папки</h2><p class="muted" id="contentPath">—</p><div id="contentFolders" class="list"></div></div></section>
         <section class="page" data-page="skins"><div class="page-head"><div><small class="eyebrow">SKINS / LOCAL</small><h1>Скины</h1></div><button class="btn" id="refreshSkins">Обновить</button></div><div id="skinsGrid" class="card-grid"></div></section>
         <section class="page" data-page="modrinth"><div class="page-head"><div><small class="eyebrow">MODRINTH / API</small><h1>Modrinth</h1></div></div><div class="card hero-empty"><b>Следующий этап</b><p>Поиск, зависимости и отдельные папки сборок уже есть в 4.0.0. В Tauri Alpha API переносится после запуска Minecraft.</p></div></section>
 

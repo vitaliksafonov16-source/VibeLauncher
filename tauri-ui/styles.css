@@ -60,12 +60,14 @@ button { cursor: pointer; }
 @keyframes page { from { opacity: 0; transform: translateY(4px); } }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
 .page-head h1 { margin: 0; font: 700 30px var(--pixel); letter-spacing: -.8px; }
+.head-actions { display: flex; gap: 7px; }
 .eyebrow { display: block; color: var(--accent); font: 9px var(--mono); letter-spacing: 1.4px; margin-bottom: 5px; }
 .hello { border: 1px solid var(--line); background: var(--surface); color: var(--soft); padding: 8px 11px; font: 11px var(--mono); }
 .btn { border: 1px solid var(--line-strong, #5a6b48); background: #303a28; color: var(--soft); padding: 9px 12px; font: 10px var(--mono); }
 .btn:hover { border-color: var(--accent); color: var(--text); }
 .btn.play { background: color-mix(in srgb, var(--accent) 28%, var(--surface2)); border-color: var(--accent-dim); color: var(--text); font-family: var(--pixel); font-size: 16px; padding: 8px 15px; }
 .btn:disabled { opacity: .45; cursor: default; }
+.btn.stop { border-color: color-mix(in srgb, #d95a4f 60%, var(--line)); color: #ffd4cd; }
 .hero-card { position: relative; height: 272px; overflow: hidden; border: 1px solid #33402b; margin-bottom: 14px; box-shadow: var(--shadow); background: #1a2614; }
 .hero-scene { position: absolute; inset: 0; background: linear-gradient(#31445b, #9aa98c 55%, #4b5d3c 55%); overflow: hidden; }
 .hero-scene .sun { position: absolute; width: 56px; height: 56px; left: 68%; top: 32px; background: #e3c687; box-shadow: 0 0 50px #e3c687; opacity: .55; }
