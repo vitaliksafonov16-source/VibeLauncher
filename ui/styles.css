@@ -812,3 +812,46 @@ body.glass .btn, body.glass .nav-item.active, body.glass .content-tab.active, bo
 body.reduce-motion .hero-card .scene-art,
 body.reduce-motion .onboarding-orb { animation: none !important; }
 
+/* ── Performance first: no blur on every list row, no native acrylic cost ── */
+body.glass .stone-panel,
+body.glass .modal-card,
+body.glass .sidebar,
+body.glass .player-bar,
+body.glass .launch-panel {
+  backdrop-filter: blur(14px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(125%) !important;
+}
+body.glass .content-item,
+body.glass .catalog-card,
+body.glass .settings-panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.hero-card, .nav-item, .btn, .content-tab, .settings-tab, .theme-card, .content-item, .player-btn { will-change: auto; }
+.hero-card .scene-art { will-change: transform; }
+.view.active { animation-duration: .18s; }
+.hero-card .sun, .hero-card .cloud { animation: none; }
+.player-cover, .player-btn { contain: paint; }
+
+/* ── Theme depth: big surfaces are darker than the accent, text stays bright ── */
+.nav-item.active { background: color-mix(in srgb, var(--accent-muted) 48%, var(--surface-2)) !important; }
+.nav-item.active::before { background: var(--accent-muted); }
+.content-tab.active, .settings-tab.active { background: color-mix(in srgb, var(--accent-muted) 44%, var(--surface-2)) !important; border-bottom-color: var(--accent-muted); }
+.player-play { background: var(--accent-muted) !important; border-color: var(--accent-muted) !important; color: var(--text) !important; }
+.mod-switch.on { background: color-mix(in srgb, var(--accent-muted) 35%, var(--surface-2)); border-color: var(--accent-muted); }
+.hero-badge { color: var(--accent-bright); border-color: color-mix(in srgb, var(--accent-muted) 55%, transparent); }
+.theme-card.active { border-color: var(--accent-muted); box-shadow: 0 0 14px color-mix(in srgb, var(--accent-muted) 30%, transparent); }
+.update-banner { border-color: var(--accent-muted); }
+.player-volume, .player-timeline input { accent-color: var(--accent-muted); }
+.quote, .eyebrow { color: var(--accent-bright); }
+
+/* ── Custom cursor ── */
+:root {
+  --cursor-default: url("assets/cursor.png") 3 3, default;
+  --cursor-pointer: url("assets/cursor.png") 3 3, pointer;
+}
+html, body, .app, .content, .view { cursor: var(--cursor-default); }
+button, a, select, .nav-item, .content-tab, .settings-tab, .btn, .theme-card, .mod-switch, .win-btn, .player-btn { cursor: var(--cursor-pointer) !important; }
+input[type="text"], input[type="search"], input[type="number"], textarea { cursor: text; }
+
+

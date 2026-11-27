@@ -386,11 +386,11 @@ namespace VibeLauncherSetup
             Canvas.SetLeft(cancelButton, 472); Canvas.SetTop(cancelButton, 547); c.Children.Add(cancelButton);
             cancelButton.Click += (s, e) => CancelOrClose();
 
-            installButton = StoneButton("Установить", 176, 44, true);
+            installButton = StoneButton("Установить", 260, 44, true);
             Canvas.SetLeft(installButton, 32); Canvas.SetTop(installButton, 547); c.Children.Add(installButton);
             installButton.Click += async (s, e) => await OnInstallClick();
-            resetButton = StoneButton("Сброс", 176, 44, false);
-            Canvas.SetLeft(resetButton, 220); Canvas.SetTop(resetButton, 547); c.Children.Add(resetButton);
+            resetButton = StoneButton("Сброс", 150, 44, false);
+            Canvas.SetLeft(resetButton, 304); Canvas.SetTop(resetButton, 547); c.Children.Add(resetButton);
             resetButton.Click += (s, e) => ResetLauncher();
             pauseButton.Visibility = Visibility.Collapsed;
             cancelButton.Visibility = Visibility.Collapsed;
@@ -423,16 +423,16 @@ namespace VibeLauncherSetup
                 Content = T(text, 18, Text, FontWeights.Bold, "Minecraft Default"),
                 Width = width,
                 Height = height,
-                Background = primary ? B("#2f3b25") : Stone,
-                BorderBrush = primary ? Accent2 : Line,
+                Background = primary ? B("#27331e") : Stone,
+                BorderBrush = primary ? B("#7d9b58") : Line,
                 BorderThickness = new Thickness(2, 2, 1, 2),
                 Cursor = Cursors.Hand
             };
             ((TextBlock)b.Content).HorizontalAlignment = HorizontalAlignment.Center;
             ((TextBlock)b.Content).VerticalAlignment = VerticalAlignment.Center;
             ((TextBlock)b.Content).TextAlignment = TextAlignment.Center;
-            b.MouseEnter += (s, e) => b.Background = primary ? B("#3b4d2e") : B("#535b48");
-            b.MouseLeave += (s, e) => b.Background = primary ? B("#2f3b25") : Stone;
+            b.MouseEnter += (s, e) => b.Background = primary ? B("#344525") : B("#535b48");
+            b.MouseLeave += (s, e) => b.Background = primary ? B("#27331e") : Stone;
             return b;
         }
 

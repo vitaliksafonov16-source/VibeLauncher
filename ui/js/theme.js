@@ -33,12 +33,34 @@ export function applyTheme(settings = {}) {
   root.setProperty('--accent', accent);
   root.setProperty('--accent-bright', settings.accent ? mix(accent, '#ffffff', 0.35) : theme.bright);
   root.setProperty('--accent-dark', settings.accent ? mix(accent, '#000000', 0.45) : theme.dark);
+  root.setProperty('--accent-muted', mix(accent, theme.bg, 0.34));
+  root.setProperty('--accent-soft', mix(accent, theme.surface, 0.55));
   document.body.classList.toggle('glass', settings.glass !== false);
   document.body.classList.toggle('reduce-motion', Boolean(settings.reduceMotion));
   document.body.classList.toggle('compact', Boolean(settings.compactMode));
   document.body.dataset.theme = settings.theme || 'forest';
   updateWindowIcon(accent);
+  updateCursor(accent);
   return { THEMES, theme: settings.theme || 'forest', accent };
+}
+
+function updateCursor(accent) {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32; canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 32, 32);
+    ctx.fillStyle = mix(accent, '#10150d', 0.25);
+    ctx.strokeStyle = '#11140f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(3, 2); ctx.lineTo(3, 23); ctx.lineTo(9, 17); ctx.lineTo(14, 27);
+    ctx.lineTo(18, 25); ctx.lineTo(13, 15); ctx.lineTo(22, 15); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    const data = canvas.toDataURL('image/png');
+    document.documentElement.style.setProperty('--cursor-default', `url("${data}") 3 3, default`);
+    document.documentElement.style.setProperty('--cursor-pointer', `url("${data}") 3 3, pointer`);
+  } catch {}
 }
 
 function updateWindowIcon(accent) {
