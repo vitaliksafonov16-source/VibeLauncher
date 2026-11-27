@@ -96,10 +96,10 @@ class PackImporter {
     return { type: isBedrock ? 'mcpack-bedrock' : 'mcpack', files: count, name: manifest?.header?.name || path.basename(file) };
   }
 
-  async importFile(file, { versionId, gameDir }) {
+  async importFile(file, { versionId, gameDir, instanceDir = null }) {
     if (!versionId) throw new Error('Сначала выберите установленную сборку.');
     if (!fs.existsSync(file)) throw new Error('Файл пакета не найден.');
-    const root = this.paths.instanceDir(versionId, gameDir);
+    const root = instanceDir || this.paths.instanceDir(versionId, gameDir);
     ensureDir(root);
     let zip;
     try { zip = new AdmZip(file); } catch { throw new Error('Это не ZIP-архив .mcpack/.mrpack.'); }

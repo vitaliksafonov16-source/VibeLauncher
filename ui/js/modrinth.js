@@ -152,8 +152,8 @@ export class ModrinthView {
     try {
       if (this.type.value === 'modpacks') {
         const result = await call(vibe.modrinth.installModpack({ projectId, versionId }));
-        this.notify(`Сборка «${result.name}» импортирована: ${result.files} файлов`, 'info');
-        this.status.textContent = `Сборка установлена в ${versionId}`;
+        this.notify(`Сборка «${result.name}» импортирована в отдельную папку: ${result.packPath}`, 'info');
+        this.status.textContent = `Сборка установлена отдельно: ${versionId}`;
         button.textContent = 'Установлено';
         await this.store.loadVersions({ preferred: versionId });
         return;

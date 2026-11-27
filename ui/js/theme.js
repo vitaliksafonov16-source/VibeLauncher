@@ -36,7 +36,10 @@ export function applyTheme(settings = {}) {
   root.setProperty('--accent-ink', mix(accent, '#000000', 0.7));
   root.setProperty('--accent-muted', mix(accent, theme.bg, 0.34));
   root.setProperty('--accent-soft', mix(accent, theme.surface, 0.55));
-  document.body.classList.toggle('glass', settings.glass !== false);
+  document.body.classList.toggle('glass', settings.glass !== false && settings.glassMode !== 'off');
+  document.body.dataset.glass = settings.glassMode || (settings.glass === false ? 'off' : 'soft');
+  document.body.classList.toggle('glass-ultra', settings.glassMode === 'ultra');
+  document.body.classList.toggle('glass-frosted', settings.glassMode === 'frosted');
   document.body.classList.toggle('reduce-motion', Boolean(settings.reduceMotion));
   document.body.classList.toggle('compact', Boolean(settings.compactMode));
   document.body.dataset.theme = settings.theme || 'forest';

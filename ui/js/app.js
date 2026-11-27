@@ -194,6 +194,80 @@ function updateVersionModal(state) {
   $('modalProgressPercent').textContent = `${Math.round(state.progress.percent || (installed ? 100 : 0))}%`;
 }
 
+function setupCommandPalette({ navigate, store, settingsView, notify }) {
+  const overlay = document.getElementById('commandPalette');
+  const input = document.getElementById('commandInput');
+  const list = document.getElementById('commandList');
+  const commands = [
+    ['Главная', 'home', () => navigate('home')],
+    ['Мои сборки', 'builds', () => navigate('builds')],
+    ['Каталог версий', 'catalog', () => navigate('catalog')],
+    ['Контент', 'content', () => navigate('content')],
+    ['Скины', 'skins', () => navigate('skins')],
+    ['Modrinth', 'modrinth', () => navigate('modrinth')],
+    ['Настройки', 'settings', () => navigate('settings')],
+    ['Консоль', 'console', () => navigate('console')],
+    ['Проверить обновление', 'update', async () => {
+      const result = await call(vibe.update.check({ force: true }));
+      notify(result.available ? `Доступна версия ${result.latest}` : 'Обновлений нет', 'info');
+    }],
+    ['Стекло: мягкое', 'glass', () => setGlass('soft')],
+    ['Стекло: матовое', 'glass', () => setGlass('frosted')],
+    ['Стекло: ультра', 'glass', () => setGlass('ultra')],
+    ['Стекло: выключить', 'glass', () => setGlass('off')],
+  ];
+  async function setGlass(mode) {
+    const saved = await store.saveSettings({ glassMode: mode, glass: mode !== 'off' });
+    applyTheme(saved);
+    settingsView?.apply(saved, store.get().appInfo);
+    await call(vibe.window.setGlass({ mode })).catch(() => {});
+    notify(`Стекло: ${mode}`, 'info');
+  }
+  let filtered = commands;
+  let active = 0;
+  function render() {
+    list.replaceChildren();
+    filtered.forEach(([label, hint, action], index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `command-item${index === active ? ' active' : ''}`;
+      button.innerHTML = '<span></span><small></small>';
+      button.firstChild.textContent = label;
+      button.lastChild.textContent = hint;
+      button.addEventListener('click', async () => { overlay.classList.add('hidden'); await action(); });
+      list.append(button);
+    });
+  }
+  function open() {
+    overlay.classList.remove('hidden');
+    input.value = '';
+    filtered = commands;
+    active = 0;
+    render();
+    input.focus();
+  }
+  function close() { overlay.classList.add('hidden'); }
+  input.addEventListener('input', () => {
+    const query = input.value.toLowerCase();
+    filtered = commands.filter(([label]) => label.toLowerCase().includes(query));
+    active = 0;
+    render();
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') close();
+    if (event.key === 'ArrowDown') { active = Math.min(filtered.length - 1, active + 1); render(); event.preventDefault(); }
+    if (event.key === 'ArrowUp') { active = Math.max(0, active - 1); render(); event.preventDefault(); }
+    if (event.key === 'Enter' && filtered[active]) { close(); filtered[active][2](); }
+  });
+  overlay.addEventListener('click', (event) => { if (event.target === overlay) close(); });
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      if (overlay.classList.contains('hidden')) open(); else close();
+    }
+  });
+}
+
 function setupUpdater(store, notify) {
   let pending = null;
   const banner = document.getElementById('updateBanner');
@@ -238,6 +312,7 @@ async function boot() {
     document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.nav === name));
     if (name === 'console') logsView?.refresh();
     if (name === 'content') contentView?.show();
+    if (name === 'builds') buildsView?.loadPacks();
     if (name === 'modrinth') modrinthView?.show();
     if (name === 'skins') skinsView?.show();
     if (name === 'settings') {
@@ -395,9 +470,9 @@ async function boot() {
       if (data?.level === 'error') setStatus(data.message);
     });
 
-    $('titlebarBuild').textContent = `Beta-Test · ${info.version}`;
-    $('statusRight').textContent = `${info.name} · Beta-Test ${info.version}`;
-    document.title = `${info.name} · Beta-Test ${info.version}`;
+    $('titlebarBuild').textContent = `Demo · ${info.version}`;
+    $('statusRight').textContent = `${info.name} · Demo ${info.version}`;
+    document.title = `${info.name} · Demo ${info.version}`;
 
     if (!store.get().user) {
       setStatus('Войдите в аккаунт VibeLauncher');
@@ -418,6 +493,7 @@ async function boot() {
     }
     vibe.ready();
     setupUpdater(store, notify);
+    setupCommandPalette({ navigate, store, settingsView, notify });
   } catch (error) {
     failBoot(error);
     console.error(error);

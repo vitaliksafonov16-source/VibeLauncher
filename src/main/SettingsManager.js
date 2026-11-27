@@ -15,6 +15,7 @@ const DEFAULTS = {
   theme: 'forest',
   accent: '',
   glass: true,
+  glassMode: 'soft',
   reduceMotion: false,
   panorama: '',
   onboardingDone: false,
@@ -106,6 +107,9 @@ class SettingsManager {
     const accent = String(output.accent || '').trim();
     output.accent = /^#[0-9a-f]{6}$/i.test(accent) ? accent : '';
     output.glass = Boolean(output.glass);
+    output.glassMode = ['off', 'soft', 'frosted', 'ultra'].includes(output.glassMode)
+      ? output.glassMode
+      : (output.glass === false ? 'off' : 'soft');
     output.reduceMotion = Boolean(output.reduceMotion);
     output.compactMode = Boolean(output.compactMode);
     output.onboardingDone = Boolean(output.onboardingDone);

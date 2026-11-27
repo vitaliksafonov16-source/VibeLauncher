@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.modrinth.com https://*.modrinth.com; media-src 'self' file: data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VibeLauncher Beta-Test</title>
+  <title>VibeLauncher Demo</title>
   <link rel="stylesheet" href="fonts/fonts.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -18,7 +18,7 @@
       <div id="bootHearts" class="hearts hearts-large" aria-label="Загрузка"></div>
       <div class="boot-meta"><span id="bootMessage">Подготовка лаунчера…</span><b id="bootPercent">0%</b></div>
     </div>
-    <div class="boot-footer">VIBELAUNCHER <span>·</span> BETA-TEST <span>·</span> 3.5.0</div>
+    <div class="boot-footer">VIBELAUNCHER <span>·</span> DEMO <span>·</span> 3.5.0</div>
   </div>
 
   <div id="app" class="app">
@@ -27,7 +27,7 @@
         <span class="titlebar-v"><img src="assets/logo.png" alt="" /></span>
         <span class="titlebar-name">VibeLauncher</span>
         <span class="titlebar-edition">JAVA EDITION</span>
-        <span class="titlebar-build" id="titlebarBuild">Beta-Test · 3.5.0</span>
+        <span class="titlebar-build" id="titlebarBuild">Demo · 3.5.0</span>
       </div>
       <div class="titlebar-controls">
         <button type="button" class="win-btn" data-window="minimize" title="Свернуть">—</button>
@@ -172,7 +172,7 @@
             <button type="button" class="quick-card" id="quickNews">
               <span class="quick-index">03</span>
               <strong>Что нового</strong>
-              <small id="quickNewsSub">Beta-Test 3.5.0 — темы, стекло и персонализация</small>
+              <small id="quickNewsSub">Demo 3.5.0 — темы, стекло и персонализация</small>
               <em>Читать новости →</em>
             </button>
           </div>
@@ -185,6 +185,8 @@
           </header>
           <p class="page-sub">Установленные версии Minecraft. Запускайте их напрямую или открывайте управление.</p>
           <div id="buildsGrid" class="builds-grid"></div>
+          <div class="section-head packs-head"><div class="eyebrow">MODRINTH / MODPACKS</div><h2>Сборки в отдельных папках</h2><p>Каждый modpack импортируется в свою папку и не смешивается с обычными версиями.</p></div>
+          <div id="packsGrid" class="builds-grid"></div>
         </section>
 
         <section id="view-catalog" class="view" data-view="catalog">
@@ -379,7 +381,7 @@
             <div class="section-head"><div class="eyebrow">ПЕРСОНАЛИЗАЦИЯ</div><h2>Твой стиль</h2><p>Тема, акцент, стекло и панорама главного экрана.</p></div>
             <div class="theme-grid" id="themeGrid"></div>
             <label class="field"><span>Свой акцент</span><div class="accent-row"><input type="color" id="accentColor" value="#94ca62" /><code id="accentValue">#94CA62</code><button type="button" class="btn btn-secondary btn-small" id="accentReset">Сбросить</button></div></label>
-            <div class="switch-row"><div><strong>Жидкое стекло</strong><small>Полупрозрачные панели с размытием</small></div><input type="checkbox" id="glassToggle" /></div>
+            <div class="switch-row"><div><strong>Жидкое стекло</strong><small>Глобальный режим прозрачности и размытия</small></div><select id="glassPreset" class="input"><option value="off">Выключено</option><option value="soft">Мягкое</option><option value="frosted">Матовое</option><option value="ultra">Ультра</option></select></div>
             <div class="switch-row"><div><strong>Меньше анимаций</strong><small>Для слабых ПК и спокойного интерфейса</small></div><input type="checkbox" id="reduceMotionToggle" /></div>
             <div class="switch-row"><div><strong>Компактный режим</strong><small>Плотнее отступы в списках</small></div><input type="checkbox" id="compactToggle" /></div>
             <label class="field"><span>Панорама главного экрана</span><div class="input-row"><button type="button" class="btn btn-secondary btn-small" id="choosePanorama">Выбрать скриншот</button><button type="button" class="btn btn-secondary btn-small" id="autoPanorama">Последний скриншот</button><button type="button" class="btn btn-secondary btn-small" id="resetPanorama">Сбросить</button></div><small>Скриншот мира из Minecraft. Панорама подставляется в hero-карточку.</small><div class="panorama-preview" id="panoramaPreview"></div></label>
@@ -410,7 +412,7 @@
       <button type="button" class="player-btn player-yandex" id="playerYandex" title="Открыть Яндекс Музыку">Я</button>
     </aside>
 
-    <footer class="statusbar"><span id="statusText">Готово</span><span id="statusRight">VibeLauncher · Beta-Test 3.5.0</span></footer>
+    <footer class="statusbar"><span id="statusText">Готово</span><span id="statusRight">VibeLauncher · Demo 3.5.0</span></footer>
   </div>
 
   <div id="authOverlay" class="auth-overlay hidden">
@@ -419,9 +421,9 @@
     <div class="auth-card stone-panel">
       <div class="auth-head">
         <div class="auth-logo"><img src="assets/logo.png" alt="" /></div>
-        <div><div class="eyebrow" id="authEyebrow">VIBELAUNCHER / BETA-TEST</div><h2 id="authHeading">С возвращением</h2><p id="authSubtitle">Выбери способ входа</p></div>
+        <div><div class="eyebrow" id="authEyebrow">VIBELAUNCHER / DEMO</div><h2 id="authHeading">С возвращением</h2><p id="authSubtitle">Выбери способ входа</p></div>
       </div>
-      <div class="auth-edition"><span>JAVA EDITION</span><b>BETA-TEST 3.5.0</b></div>
+      <div class="auth-edition"><span>JAVA EDITION</span><b>DEMO 3.5.0</b></div>
       <div class="auth-providers" role="tablist" aria-label="Способ входа">
         <button type="button" class="auth-provider active" id="authProviderLocal">VibeLauncher</button>
         <button type="button" class="auth-provider" id="authProviderEly">Ely.by</button>
@@ -514,6 +516,13 @@
     <div><span class="eyebrow">ОБНОВЛЕНИЕ</span><strong id="updateTitle">Доступна новая версия</strong><small id="updateNotes"></small></div>
     <button type="button" class="btn btn-play btn-small" id="updateInstall">Обновить</button>
     <button type="button" class="update-dismiss" id="updateDismiss">×</button>
+  </div>
+
+  <div id="commandPalette" class="command-palette hidden">
+    <div class="command-box">
+      <input id="commandInput" class="input" type="text" placeholder="Куда идём? Ctrl+K" autocomplete="off" />
+      <div id="commandList" class="command-list"></div>
+    </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>

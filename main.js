@@ -137,8 +137,9 @@ function createWindow() {
     minHeight: 680,
     show: false,
     frame: false,
-    transparent: false,
-    backgroundColor: '#11140F',
+    transparent: true,
+    backgroundColor: '#00000000',
+    backgroundMaterial: 'acrylic',
     roundedCorners: true,
     hasShadow: true,
     title: `${APP_NAME} ${APP_VERSION}`,
@@ -164,6 +165,10 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    try {
+      const mode = services?.settings?.get().glassMode || 'soft';
+      mainWindow.setBackgroundMaterial(mode === 'off' ? 'none' : 'acrylic');
+    } catch {}
   });
   mainWindow.on('closed', () => {
     mainWindow = null;

@@ -79,6 +79,11 @@ export class SettingsView {
       });
       this.themeGrid.append(button);
     }
+    document.getElementById('glassPreset')?.addEventListener('change', (event) => {
+      this.settings = { ...this.settings, glassMode: event.target.value, glass: event.target.value !== 'off' };
+      applyTheme(this.settings);
+      call(vibe.window.setGlass({ mode: event.target.value })).catch(() => {});
+    });
     this.accentColor?.addEventListener('input', () => {
       this.settings = { ...this.settings, accent: this.accentColor.value };
       document.getElementById('accentValue').textContent = this.accentColor.value.toUpperCase();
@@ -158,7 +163,8 @@ export class SettingsView {
     const theme = THEMES[settings.theme] || THEMES.forest;
     this.accentColor.value = settings.accent || theme.accent;
     document.getElementById('accentValue').textContent = (settings.accent || theme.accent).toUpperCase();
-    document.getElementById('glassToggle').checked = settings.glass !== false;
+    const glassMode = settings.glassMode || (settings.glass === false ? 'off' : 'soft');
+    document.getElementById('glassPreset').value = glassMode;
     document.getElementById('reduceMotionToggle').checked = Boolean(settings.reduceMotion);
     document.getElementById('compactToggle').checked = Boolean(settings.compactMode);
     document.getElementById('updateRepo').value = settings.updateRepo || '';
@@ -281,7 +287,8 @@ export class SettingsView {
         autoDownloadJava: document.getElementById('autoDownloadJava').checked,
         theme: this.settings?.theme || 'forest',
         accent: this.settings?.accent || '',
-        glass: document.getElementById('glassToggle').checked,
+        glassMode: document.getElementById('glassPreset').value,
+        glass: document.getElementById('glassPreset').value !== 'off',
         reduceMotion: document.getElementById('reduceMotionToggle').checked,
         compactMode: document.getElementById('compactToggle').checked,
         panorama: this.settings?.panorama || '',

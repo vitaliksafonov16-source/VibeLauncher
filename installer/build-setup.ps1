@@ -5,7 +5,7 @@ $outDir = Join-Path $root 'dist\setup'
 $stage = Join-Path $env:TEMP 'vibelauncher-setup-payload'
 $payload = Join-Path $env:TEMP 'vibelauncher-setup-payload.zip'
 $setup = Join-Path $root 'installer\Setup.exe'
-$output = Join-Path $outDir 'VibeLauncher-Beta-Test-3.5.0-Setup.exe'
+$output = Join-Path $outDir 'VibeLauncher-Demo-4.0.0-Setup.exe'
 
 if (!(Test-Path (Join-Path $portable 'VibeLauncher.exe'))) { throw 'dist\VibeLauncher\VibeLauncher.exe not found. Build portable first.' }
 New-Item -ItemType Directory -Force $outDir | Out-Null

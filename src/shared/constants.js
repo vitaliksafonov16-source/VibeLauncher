@@ -1,8 +1,8 @@
 'use strict';
 
 const APP_NAME = 'VibeLauncher';
-const APP_VERSION = '3.5.0';
-const APP_BUILD = '3.5.0';
+const APP_VERSION = '4.0.0';
+const APP_BUILD = '4.0.0';
 const APP_CHANGELOG = [
   'Beta-Test 2.0.0 — account screen, installer and personal skins',
   '• Вход Microsoft, Ely.by и автономные аккаунты с быстрым выбором последних сессий',

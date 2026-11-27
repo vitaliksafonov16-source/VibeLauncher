@@ -1,8 +1,8 @@
 {
   "name": "vibelauncher",
   "productName": "VibeLauncher",
-  "version": "3.5.0",
-  "description": "VibeLauncher Beta-Test 3.5.0 - Minecraft launcher with themes, onboarding and cloud accounts",
+  "version": "4.0.0",
+  "description": "VibeLauncher Demo 4.0.0 - Minecraft launcher with themes, onboarding and cloud accounts",
   "main": "main.js",
   "author": "VibeLauncher",
   "license": "MIT",
@@ -26,7 +26,7 @@
   },
   "build": {
     "appId": "com.vibelauncher.launcher",
-    "productName": "VibeLauncher Beta-Test",
+    "productName": "VibeLauncher Demo",
     "asar": true,
     "directories": {
       "buildResources": "build",
@@ -55,7 +55,7 @@
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "VibeLauncher-Beta-Test-${version}-Setup.${ext}"
+      "artifactName": "VibeLauncher-Demo-${version}-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -64,7 +64,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "VibeLauncher Beta-Test",
+      "shortcutName": "VibeLauncher Demo",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerSidebar": "build/installer-sidebar.bmp",

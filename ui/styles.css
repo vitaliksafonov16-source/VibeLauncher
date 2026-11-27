@@ -869,8 +869,37 @@ body.glass .modal-card,
   backdrop-filter: blur(12px) saturate(120%) !important;
   -webkit-backdrop-filter: blur(12px) saturate(120%) !important;
 }
-.hero-card, .nav-item, .btn, .content-tab, .settings-tab, .theme-card, .content-item, .player-btn { will-change: auto !important; }
+.packs-head { margin-top: 24px; }
+
+/* Global command palette */
+.command-palette { position: fixed; inset: 0; z-index: 160; display: grid; place-items: start center; padding-top: 12vh; background: rgba(4,8,4,.72); backdrop-filter: blur(8px); }
+.command-box { width: min(620px, 88vw); background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--accent-muted); box-shadow: 0 28px 80px rgba(0,0,0,.55); }
+.command-box .input { border: 0; border-bottom: 1px solid var(--line); background: transparent; height: 48px; font-size: 15px; }
+.command-list { max-height: 360px; overflow: auto; padding: 8px; }
+.command-item { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding: 10px 11px; border: 0; background: transparent; color: var(--text-soft); text-align: left; font-size: 12px; }
+.command-item:hover, .command-item.active { background: color-mix(in srgb, var(--accent-muted) 30%, var(--surface-2)); color: var(--text); }
+.command-item small { color: var(--muted); font-family: var(--mono); font-size: 9px; }
+
+
 .hero-card .scene-art { will-change: transform; }
+
+/* Global glass presets */
+body.glass { background: transparent !important; }
+body.glass .app { background: color-mix(in srgb, var(--bg) 92%, transparent) !important; }
+body[data-glass="frosted"] .app { background: color-mix(in srgb, var(--bg) 90%, transparent) !important; }
+body[data-glass="ultra"] .app { background: color-mix(in srgb, var(--bg) 88%, transparent) !important; }
+body.glass .content { background: transparent !important; }
+body.glass .sidebar { background: color-mix(in srgb, var(--sidebar) 94%, transparent) !important; }
+body[data-glass="soft"] .stone-panel,
+body[data-glass="soft"] .catalog-card,
+body[data-glass="soft"] .settings-panel { background: color-mix(in srgb, var(--surface) 90%, transparent) !important; backdrop-filter: blur(10px) !important; -webkit-backdrop-filter: blur(10px) !important; }
+body[data-glass="frosted"] .stone-panel,
+body[data-glass="frosted"] .catalog-card,
+body[data-glass="frosted"] .settings-panel { background: color-mix(in srgb, var(--surface) 88%, transparent) !important; backdrop-filter: blur(16px) !important; -webkit-backdrop-filter: blur(16px) !important; }
+body[data-glass="ultra"] .stone-panel,
+body[data-glass="ultra"] .catalog-card,
+body[data-glass="ultra"] .settings-panel { background: color-mix(in srgb, var(--surface) 86%, transparent) !important; backdrop-filter: blur(24px) !important; -webkit-backdrop-filter: blur(24px) !important; }
+body[data-glass="off"] .app { background: var(--bg) !important; }
 
 
 
