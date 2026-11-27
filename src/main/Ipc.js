@@ -35,7 +35,7 @@ function publicSkin(skin) {
 
 function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
   const {
-    paths, logger, accounts, elyby, microsoft, authProviders, versions, settings, install, launch, java, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, update,
+    paths, logger, accounts, elyby, microsoft, authProviders, versions, settings, install, launch, java, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, update, http,
     recentSessions,
   } = services;
 
