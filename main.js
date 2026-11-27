@@ -277,7 +277,7 @@ function createServices() {
   const modrinth = new ModrinthClient({ http, paths, logger });
   const loaders = new LoaderManager({ paths, http, logger, installManager: install, modrinth, javaManager: java, versionManager: versions });
   const skins = new SkinManager({ paths });
-  const skinMod = new SkinModManager({ paths, skins, loaders, installManager: install, logger, appRoot: app.getAppPath() });
+  const skinMod = new SkinModManager({ paths, skins, loaders, installManager: install, logger, appRoot: app.getAppPath(), modrinth });
   skinMod.syncQuickSkinLibrary();
   const music = new MusicLibrary({ paths, logger, appRoot: app.getAppPath() });
   const accountSkins = new AccountSkinService({ paths, http, logger, skins, skinMod, microsoft });

@@ -7,13 +7,14 @@ const { ensureDir, readJson, writeJsonAtomic } = require('./Util');
 const JAR_NAME = 'CustomSkinLoader_Universal-15.1.jar';
 
 class SkinModManager {
-  constructor({ paths, skins, loaders, installManager, logger, appRoot }) {
+  constructor({ paths, skins, loaders, installManager, logger, appRoot, modrinth }) {
     this.paths = paths;
     this.skins = skins;
     this.loaders = loaders;
     this.installManager = installManager;
     this.logger = logger;
     this.appRoot = appRoot;
+    this.modrinth = modrinth;
     this.jarSource = path.join(appRoot, 'resources', 'skinmod', JAR_NAME);
   }
 
@@ -100,6 +101,21 @@ class SkinModManager {
     this.copyJar(versionId, gameDir);
     const localPath = this.writeLocalSkin(versionId, gameDir, username, bytes);
     this.syncQuickSkinLibrary();
+    if (loader === 'fabric' && this.modrinth) {
+      try {
+        const quick = await this.modrinth.install({
+          projectId: 'quick-skin',
+          versionId,
+          target: 'mods',
+          gameVersion: versionId,
+          gameDir,
+          loaders: ['fabric'],
+        });
+        this.logger?.info('skins', `Quick Skin: ${quick.filename}`);
+      } catch (error) {
+        this.logger?.warn('skins', `Quick Skin is not available for ${versionId}: ${error.message}`);
+      }
+    }
     writeJsonAtomic(this.markerFile(versionId, gameDir), {
       skinId,
       username,
