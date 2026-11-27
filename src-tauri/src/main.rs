@@ -164,6 +164,41 @@ fn dashboard(root: &Path) -> Value {
 }
 
 #[tauri::command]
+fn instance_scan(version_id: String, game_dir: String) -> Value {
+    let root = PathBuf::from(&game_dir).join("instances").join(&version_id);
+    let mut result = json!({ "versionId": version_id, "instancePath": root.to_string_lossy() });
+    for (name, folder) in [
+        ("mods", "mods"),
+        ("shaderpacks", "shaderpacks"),
+        ("resourcepacks", "resourcepacks"),
+        ("saves", "saves"),
+    ] {
+        let dir = root.join(folder);
+        let count = fs::read_dir(&dir)
+            .map(|entries| entries.flatten().count())
+            .unwrap_or(0);
+        result[name] = json!({ "path": dir.to_string_lossy(), "count": count });
+    }
+    result
+}
+
+#[tauri::command]
+fn skins_list(root: String) -> Vec<Value> {
+    let dir = PathBuf::from(root).join("skins");
+    let Ok(entries) = fs::read_dir(dir) else {
+        return vec![];
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.path().extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false))
+        .map(|entry| json!({
+            "name": entry.file_name().to_string_lossy(),
+            "size": entry.metadata().map(|m| m.len()).unwrap_or(0),
+        }))
+        .collect()
+}
+
+#[tauri::command]
 fn app_info() -> Value {
     let root = data_root();
     let settings = read_settings(&root);
@@ -226,7 +261,9 @@ fn main() {
             app_info,
             load_dashboard,
             save_settings,
-            open_path
+            open_path,
+            instance_scan,
+            skins_list
         ])
         .run(tauri::generate_context!())
         .expect("error while running VibeLauncher Alpha");

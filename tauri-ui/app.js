@@ -1,7 +1,17 @@
 const invoke = window.__TAURI__?.core?.invoke;
-
 const $ = (id) => document.getElementById(id);
+const THEMES = {
+  forest: { name: 'Forest', note: 'тот самый зелёный', accent: '#94ca62', bg: '#151b12', surface: '#20281b', surface2: '#2a3423', line: '#3d4a34' },
+  ocean: { name: 'Ocean', note: 'глубина и лёд', accent: '#58c7e8', bg: '#10181b', surface: '#152126', surface2: '#20343b', line: '#34525c' },
+  amethyst: { name: 'Amethyst', note: 'фиолетовый вайб', accent: '#c08cff', bg: '#17131d', surface: '#1f1929', surface2: '#302540', line: '#4d3c61' },
+  ember: { name: 'Ember', note: 'тёплый закат', accent: '#ff9a5c', bg: '#1d1511', surface: '#261b15', surface2: '#3b281d', line: '#5c4030' },
+  sakura: { name: 'Sakura', note: 'розовый и мягкий', accent: '#f08fb0', bg: '#1d1418', surface: '#271a20', surface2: '#3c2630', line: '#5c3a48' },
+  mono: { name: 'Mono', note: 'чёрно-белый', accent: '#d7d7c8', bg: '#161616', surface: '#1e1e1e', surface2: '#2d2d2d', line: '#474747' },
+};
 let state = null;
+let selectedVersion = null;
+let settings = { theme: 'forest', accent: '', glassMode: 'soft', memoryMb: 4096, gameDir: '' };
+let page = 'home';
 
 function toast(message) {
   const el = $('toast');
@@ -12,103 +22,271 @@ function toast(message) {
 }
 
 async function call(command, args = {}) {
-  if (!invoke) throw new Error('Tauri API недоступен. Запусти окно через cargo run / tauri dev.');
+  if (!invoke) throw new Error('Tauri API недоступен');
   return invoke(command, args);
 }
 
-function setTab(name) {
-  document.querySelectorAll('.nav').forEach((item) => item.classList.toggle('active', item.dataset.tab === name));
-  document.querySelectorAll('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === name));
+function hex(value) {
+  const v = String(value || '').replace('#', '');
+  return /^[0-9a-f]{6}$/i.test(v) ? v : '94ca62';
+}
+function mix(a, b, amount) {
+  const x = hex(a), y = hex(b);
+  const out = [0, 2, 4].map((i) => Math.round(parseInt(x.slice(i, i + 2), 16) * (1 - amount) + parseInt(y.slice(i, i + 2), 16) * amount));
+  return `#${out.map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+}
+function applyTheme() {
+  const theme = THEMES[settings.theme] || THEMES.forest;
+  const accent = settings.accent || theme.accent;
+  const root = document.documentElement.style;
+  root.setProperty('--accent', accent);
+  root.setProperty('--accent-bright', mix(accent, '#ffffff', 0.35));
+  root.setProperty('--accent-dim', mix(accent, theme.bg, 0.35));
+  root.setProperty('--accent-ink', mix(accent, '#000000', 0.7));
+  root.setProperty('--bg', theme.bg);
+  root.setProperty('--surface', theme.surface);
+  root.setProperty('--surface2', theme.surface2);
+  root.setProperty('--line', theme.line);
+  root.setProperty('--sidebar', mix(theme.surface, '#000000', 0.2));
+  document.body.classList.toggle('glass', settings.glassMode !== 'off');
+  document.body.dataset.glass = settings.glassMode || 'soft';
+  document.querySelectorAll('#themeGrid .theme-card').forEach((card) => card.classList.toggle('active', card.dataset.theme === settings.theme));
 }
 
-function renderList(element, items, renderEmpty, renderRow) {
-  element.replaceChildren();
-  if (!items?.length) {
-    const empty = document.createElement('div');
-    empty.className = 'empty';
-    empty.textContent = renderEmpty;
-    element.append(empty);
-    return;
+function navigate(name) {
+  page = name;
+  document.querySelectorAll('.page').forEach((view) => view.classList.toggle('active', view.dataset.page === name));
+  document.querySelectorAll('.nav').forEach((item) => item.classList.toggle('active', item.dataset.page === name));
+  if (name === 'content') loadContent();
+  if (name === 'skins') loadSkins();
+  if (name === 'settings') fillSettings();
+}
+
+function makeCard(title, subtitle, tag, actions = []) {
+  const card = document.createElement('article');
+  card.className = 'build-card';
+  card.innerHTML = `<span class="build-badge"></span><h3></h3><div class="meta"></div><div class="build-actions"></div>`;
+  card.querySelector('.build-badge').textContent = tag || 'BUILD';
+  card.querySelector('h3').textContent = title;
+  card.querySelector('.meta').textContent = subtitle;
+  for (const [label, fn] of actions) {
+    const button = document.createElement('button');
+    button.className = 'btn';
+    button.textContent = label;
+    button.addEventListener('click', fn);
+    card.querySelector('.build-actions').append(button);
   }
-  for (const item of items) element.append(renderRow(item));
+  return card;
 }
 
-function row(title, subtitle, tag) {
-  const item = document.createElement('div');
-  item.className = 'row';
-  const left = document.createElement('div');
-  const strong = document.createElement('strong');
-  strong.textContent = title;
-  const small = document.createElement('small');
-  small.textContent = subtitle;
-  left.append(strong, small);
-  item.append(left);
-  if (tag) {
-    const badge = document.createElement('span');
-    badge.className = 'tag';
-    badge.textContent = tag;
-    item.append(badge);
+function render() {
+  const versions = state?.versions || [];
+  if (!selectedVersion || !versions.some((v) => v.id === selectedVersion)) {
+    selectedVersion = versions.find((v) => v.installed)?.id || versions[0]?.id || null;
   }
-  return item;
+  const current = versions.find((v) => v.id === selectedVersion);
+  $('sideVersion').textContent = selectedVersion || '—';
+  $('sideType').textContent = current ? `${current.type} · ${current.installed ? 'installed' : 'local'}` : 'нет выбранной';
+  $('heroVersion').textContent = selectedVersion || '—';
+  $('heroType').textContent = current?.type || '—';
+  $('sideAccount').textContent = state?.accounts?.[0]?.username || 'Гость';
+  $('helloBtn').textContent = `Привет, ${state?.accounts?.[0]?.username || 'гость'}`;
+  $('versionSelect').replaceChildren();
+  for (const version of versions) {
+    const option = document.createElement('option');
+    option.value = version.id;
+    option.textContent = `${version.id} · ${version.installed ? 'установлена' : 'локальная'}`;
+    option.selected = version.id === selectedVersion;
+    $('versionSelect').append(option);
+  }
+  $('buildStatus').textContent = current?.installed ? 'Установлена' : 'Не установлена';
+  $('buildJava').textContent = 'Java —';
+  $('buildRam').textContent = `RAM ${settings.memoryMb || 4096} МБ`;
+  $('buildsGrid').replaceChildren();
+  $('catalogList').replaceChildren();
+  for (const version of versions) {
+    $('buildsGrid').append(makeCard(version.id, `${version.type} · ${version.releaseTime || '—'}`, version.installed ? 'INSTALLED' : 'LOCAL', [
+      ['Управление', () => toast('Alpha: управление сборкой будет на следующем этапе')],
+    ]));
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<div><strong></strong><small></small></div><span class="tag"></span>';
+    row.querySelector('strong').textContent = version.id;
+    row.querySelector('small').textContent = `${version.type} · ${version.releaseTime || '—'}`;
+    row.querySelector('.tag').textContent = version.installed ? 'INSTALLED' : 'LOCAL';
+    row.addEventListener('click', () => { selectedVersion = version.id; render(); });
+    $('catalogList').append(row);
+  }
+  if (!versions.length) {
+    $('buildsGrid').innerHTML = '<div class="card"><b>Версии не найдены</b><p class="muted">Установи 4.0.0 и укажи её data через VIBE_DATA_DIR.</p></div>';
+    $('catalogList').innerHTML = '<div class="card"><b>Локальных версий нет.</b><p class="muted">Tauri Alpha читает только существующие данные.</p></div>';
+  }
+  $('playBtn').disabled = !current?.installed;
+  $('installBuild').disabled = !current;
+  $('manageBuild').disabled = !current;
+  fillSettings();
 }
 
-function render(data) {
-  state = data;
-  $('engine').textContent = data.engine || '—';
-  $('version').textContent = data.version || '—';
-  $('accountCount').textContent = data.accounts?.length ?? 0;
-  $('versionCount').textContent = data.versions?.length ?? 0;
-  $('dataRoot').textContent = data.dataRoot || '—';
-  $('gameDir').textContent = data.gameDir || '—';
-  $('gameDirInput').value = data.settings?.gameDir || data.gameDir || '';
-  $('memoryInput').value = data.settings?.memoryMb || 4096;
-  $('status').textContent = 'Rust core connected';
+function fillSettings() {
+  $('gameDir').value = settings.gameDir || state?.gameDir || '';
+  $('memoryMb').value = settings.memoryMb || 4096;
+  $('glassMode').value = settings.glassMode || 'soft';
+  $('accentColor').value = settings.accent || THEMES[settings.theme]?.accent || '#94ca62';
+  $('themeGrid').replaceChildren();
+  for (const [id, theme] of Object.entries(THEMES)) {
+    const button = document.createElement('button');
+    button.className = 'theme-card';
+    button.dataset.theme = id;
+    const swatch = document.createElement('span');
+    swatch.className = 'theme-swatch';
+    swatch.style.setProperty('--swatch-a', theme.accent);
+    swatch.style.setProperty('--swatch-b', theme.surface2);
+    const strong = document.createElement('strong');
+    strong.textContent = theme.name;
+    const small = document.createElement('small');
+    small.textContent = theme.note;
+    button.append(swatch, strong, small);
+    button.addEventListener('click', () => {
+      settings = { ...settings, theme: id, accent: '' };
+      applyTheme();
+      $('accentColor').value = theme.accent;
+    });
+    $('themeGrid').append(button);
+  }
+  applyTheme();
+}
 
-  renderList($('accountsList'), data.accounts, 'Локальных аккаунтов нет.', (account) =>
-    row(account.username, `Последний вход: ${account.lastLoginAt || '—'}`, 'LOCAL'));
-  renderList($('versionsList'), data.versions, 'Версии не найдены. Установи 4.0.0 и обнови.', (version) =>
-    row(version.id, `${version.type} · ${version.releaseTime || '—'}`, version.installed ? 'INSTALLED' : 'LOCAL'));
-  renderList($('javaList'), data.java, 'Java-рантаймы не найдены.', (runtime) =>
-    row(runtime.name, runtime.path, 'JAVA'));
+async function loadContent() {
+  if (!selectedVersion || !state?.gameDir) return;
+  try {
+    const data = await call('instance_scan', { versionId: selectedVersion, gameDir: state.gameDir });
+    $('contentPath').textContent = data.instancePath || '—';
+    $('contentStats').replaceChildren();
+    $('contentFolders').replaceChildren();
+    for (const [key, label] of [['mods', 'Моды'], ['shaderpacks', 'Шейдеры'], ['resourcepacks', 'Ресурспаки'], ['saves', 'Миры']]) {
+      const info = data[key] || {};
+      const card = makeCard(label, `${info.count || 0} файлов`, 'CONTENT', [['Открыть', () => call('open_path', { path: info.path }).catch((e) => toast(e.message))]]);
+      $('contentStats').append(card);
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<div><strong></strong><small></small></div><span class="tag"></span>';
+      row.querySelector('strong').textContent = label;
+      row.querySelector('small').textContent = info.path || '—';
+      row.querySelector('.tag').textContent = `${info.count || 0}`;
+      $('contentFolders').append(row);
+    }
+  } catch (error) { toast(error.message); }
+}
+
+async function loadSkins() {
+  try {
+    const list = await call('skins_list', { root: state?.dataRoot });
+    $('skinsGrid').replaceChildren();
+    for (const skin of list) {
+      $('skinsGrid').append(makeCard(skin.name, `${Math.round((skin.size || 0) / 1024)} КБ`, 'PNG', [['Применить', () => toast('Alpha: установка скина будет на следующем этапе')]]));
+    }
+    if (!list.length) $('skinsGrid').innerHTML = '<div class="card"><b>Скинов нет</b><p class="muted">Импорт скинов перенесём после аккаунтов.</p></div>';
+  } catch (error) { toast(error.message); }
 }
 
 async function refresh() {
   try {
-    render(await call('load_dashboard'));
+    state = await call('load_dashboard');
+    settings = { ...settings, ...(state.settings || {}), gameDir: state.settings?.gameDir || state.gameDir || '' };
+    settings.theme = settings.theme || 'forest';
+    settings.glassMode = settings.glassMode || 'soft';
+    $('statusText').textContent = 'Rust core connected';
+    render();
   } catch (error) {
-    $('status').textContent = error.message || String(error);
+    $('statusText').textContent = error.message || String(error);
     toast(error.message || String(error));
   }
 }
 
-document.querySelectorAll('.nav').forEach((item) => item.addEventListener('click', () => setTab(item.dataset.tab)));
-$('openData').addEventListener('click', () => call('open_path', { path: state?.dataRoot }).catch((e) => toast(e.message)));
-$('openGame').addEventListener('click', () => call('open_path', { path: state?.gameDir }).catch((e) => toast(e.message)));
-$('refreshAccounts').addEventListener('click', refresh);
-$('refreshVersions').addEventListener('click', refresh);
-$('refreshJava').addEventListener('click', refresh);
-
-$('saveSettings').addEventListener('click', async () => {
+async function saveSettings() {
+  settings = {
+    ...settings,
+    gameDir: $('gameDir').value.trim(),
+    memoryMb: Number($('memoryMb').value) || 4096,
+    glassMode: $('glassMode').value,
+    accent: $('accentColor').value,
+  };
   try {
-    const settings = await call('save_settings', {
-      patch: {
-        gameDir: $('gameDirInput').value.trim(),
-        memoryMb: Number($('memoryInput').value) || 4096,
-      },
-    });
-    $('saveStatus').textContent = `Сохранено. Память: ${settings.memoryMb || 4096} МБ`;
+    await call('save_settings', { patch: settings });
+    $('saveStatus').textContent = 'Сохранено';
+    applyTheme();
+    state = await call('load_dashboard');
+    render();
     toast('Настройки сохранены');
   } catch (error) {
     $('saveStatus').textContent = error.message || String(error);
   }
+}
+
+document.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.page)));
+$('versionSelect').addEventListener('change', (event) => { selectedVersion = event.target.value; render(); });
+$('refreshBuilds').addEventListener('click', refresh);
+$('refreshCatalog').addEventListener('click', refresh);
+$('refreshContent').addEventListener('click', loadContent);
+$('refreshSkins').addEventListener('click', loadSkins);
+$('refreshConsole').addEventListener('click', loadConsole);
+$('saveSettings').addEventListener('click', saveSettings);
+$('glassMode').addEventListener('change', () => { settings = { ...settings, glassMode: $('glassMode').value }; applyTheme(); });
+$('accentColor').addEventListener('input', () => { settings = { ...settings, accent: $('accentColor').value }; applyTheme(); });
+$('openData').addEventListener('click', () => call('open_path', { path: state?.dataRoot }).catch((e) => toast(e.message)));
+$('playBtn').addEventListener('click', () => toast('Alpha: запуск Minecraft будет на этапе 3'));
+$('installBuild').addEventListener('click', () => toast('Alpha: установка Minecraft будет на этапе 3'));
+$('manageBuild').addEventListener('click', () => navigate('builds'));
+
+async function loadConsole() {
+  $('consoleBox').textContent = `Rust core connected.\nData: ${state?.dataRoot || '—'}\nGame: ${state?.gameDir || '—'}\nVersions: ${state?.versions?.length || 0}\nAccounts: ${state?.accounts?.length || 0}\n\nAlpha: логи Minecraft появятся после переноса LaunchManager.`;
+}
+
+const COMMANDS = [
+  ['Главная', 'home'], ['Мои сборки', 'builds'], ['Каталог', 'catalog'], ['Контент', 'content'],
+  ['Скины', 'skins'], ['Modrinth', 'modrinth'], ['Настройки', 'settings'], ['Консоль', 'console'],
+];
+function buildPalette() {
+  const list = $('commandList');
+  list.replaceChildren();
+  for (const [label, target] of COMMANDS) {
+    const button = document.createElement('button');
+    button.className = 'command-item';
+    button.innerHTML = '<span></span><small>перейти</small>';
+    button.firstChild.textContent = label;
+    button.addEventListener('click', () => { navigate(target); $('commandPalette').classList.add('hidden'); });
+    list.append(button);
+  }
+}
+$('commandInput').addEventListener('input', () => {
+  const query = $('commandInput').value.toLowerCase();
+  document.querySelectorAll('.command-item').forEach((item) => { item.style.display = item.textContent.toLowerCase().includes(query) ? '' : 'none'; });
+});
+$('commandInput').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') $('commandPalette').classList.add('hidden');
+  if (event.key === 'Enter') document.querySelector('.command-item:not([style*="none"])')?.click();
+});
+$('commandPalette').addEventListener('click', (event) => { if (event.target === $('commandPalette')) $('commandPalette').classList.add('hidden'); });
+document.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    $('commandPalette').classList.toggle('hidden');
+    $('commandInput').value = '';
+    buildPalette();
+    $('commandInput').focus();
+  }
 });
 
+$('onboardingSkip').addEventListener('click', () => { localStorage.setItem('vibe-tauri-onboarding', '1'); $('onboarding').classList.add('hidden'); });
+$('onboardingNext').addEventListener('click', () => { localStorage.setItem('vibe-tauri-onboarding', '1'); $('onboarding').classList.add('hidden'); toast('Добро пожаловать в Tauri Alpha'); });
+
 document.querySelectorAll('[data-window]').forEach((button) => button.addEventListener('click', async () => {
-  const action = button.dataset.window;
   const current = window.__TAURI__?.window?.getCurrentWindow?.();
   if (!current) return;
-  if (action === 'minimize') await current.minimize();
-  if (action === 'close') await current.close();
+  if (button.dataset.window === 'minimize') await current.minimize();
+  if (button.dataset.window === 'close') await current.close();
 }));
 
+if (!localStorage.getItem('vibe-tauri-onboarding')) $('onboarding').classList.remove('hidden');
+buildPalette();
 refresh();
