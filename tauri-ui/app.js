@@ -52,6 +52,10 @@ function applyTheme() {
   root.setProperty('--surface2', theme.surface2);
   root.setProperty('--line', theme.line);
   root.setProperty('--sidebar', mix(theme.surface, '#000000', 0.2));
+  root.setProperty('--deep', mix(theme.bg, '#000000', 0.42));
+  root.setProperty('--text', mix(theme.line, '#ffffff', 0.82));
+  root.setProperty('--soft', mix(theme.line, '#ffffff', 0.66));
+  root.setProperty('--muted', mix(theme.line, theme.bg, 0.45));
   document.body.classList.toggle('glass', settings.glassMode !== 'off');
   document.body.dataset.glass = settings.glassMode || 'soft';
   document.querySelectorAll('#themeGrid .theme-card').forEach((card) => card.classList.toggle('active', card.dataset.theme === settings.theme));
@@ -312,6 +316,15 @@ $('versionSelect').addEventListener('change', (event) => {
 $('refreshBuilds').addEventListener('click', refresh);
 $('refreshCatalog').addEventListener('click', refresh);
 $('refreshContent').addEventListener('click', loadContent);
+$('backupBtn').addEventListener('click', async () => {
+  if (!selectedVersion || !state?.gameDir) return;
+  try {
+    $('backupBtn').disabled = true;
+    const result = await call('backup_instance', { versionId: selectedVersion, gameDir: state.gameDir });
+    toast(`Бэкап создан: ${result.name} (${Math.round((result.size || 0) / 1024 / 1024)} МБ)`);
+  } catch (error) { toast(error.message || String(error)); }
+  finally { $('backupBtn').disabled = false; }
+});
 $('toggleMods').addEventListener('click', async () => {
   const enabled = $('toggleMods').dataset.enabled !== '1';
   try {

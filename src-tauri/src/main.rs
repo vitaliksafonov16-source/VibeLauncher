@@ -687,6 +687,79 @@ fn apply_skin(root: String, version_id: String, skin: String, username: String) 
 }
 
 #[tauri::command]
+fn backup_instance(version_id: String, game_dir: String) -> Result<Value, String> {
+    let root = PathBuf::from(&game_dir);
+    let instance = root.join("instances").join(&version_id);
+    if !instance.is_dir() {
+        return Err("Папка сборки не найдена.".into());
+    }
+    let backups = root.join("backups");
+    fs::create_dir_all(&backups).map_err(|error| error.to_string())?;
+    let name = format!("{version_id}-{}.zip", now_secs());
+    let target = backups.join(&name);
+    let script = format!(
+        "Compress-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+        instance.to_string_lossy().replace('\'', "''"),
+        target.to_string_lossy().replace('\'', "''")
+    );
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(0x08000000)
+        .status()
+        .map_err(|error| error.to_string())?;
+    if !status.success() {
+        return Err("Не удалось создать архив.".into());
+    }
+    let size = fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+    Ok(json!({ "name": name, "path": target.to_string_lossy(), "size": size }))
+}
+
+#[tauri::command]
+fn list_backups(game_dir: String) -> Vec<Value> {
+    let dir = PathBuf::from(game_dir).join("backups");
+    let Ok(entries) = fs::read_dir(dir) else { return vec![]; };
+    let mut items: Vec<Value> = entries
+        .flatten()
+        .filter(|entry| entry.path().extension().map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false))
+        .map(|entry| json!({
+            "name": entry.file_name().to_string_lossy(),
+            "path": entry.path().to_string_lossy(),
+            "size": entry.metadata().map(|m| m.len()).unwrap_or(0),
+        }))
+        .collect();
+    items.sort_by(|a, b| b["name"].as_str().unwrap_or("").cmp(a["name"].as_str().unwrap_or("")));
+    items
+}
+
+#[tauri::command]
+fn restore_backup(version_id: String, game_dir: String, name: String) -> Result<(), String> {
+    if name.contains('/') || name.contains('\\') || !name.ends_with(".zip") {
+        return Err("Некорректное имя бэкапа.".into());
+    }
+    let root = PathBuf::from(&game_dir);
+    let archive = root.join("backups").join(&name);
+    if !archive.is_file() {
+        return Err("Бэкап не найден.".into());
+    }
+    let instance = root.join("instances").join(&version_id);
+    fs::create_dir_all(&instance).map_err(|error| error.to_string())?;
+    let script = format!(
+        "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+        archive.to_string_lossy().replace('\'', "''"),
+        instance.to_string_lossy().replace('\'', "''")
+    );
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(0x08000000)
+        .status()
+        .map_err(|error| error.to_string())?;
+    if !status.success() {
+        return Err("Не удалось восстановить архив.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn app_info() -> Value {
     let root = data_root();
     let settings = read_settings(&root);
@@ -761,7 +834,10 @@ fn main() {
             auth_register,
             auth_session,
             auth_logout,
-            apply_skin
+            apply_skin,
+            backup_instance,
+            list_backups,
+            restore_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running VibeLauncher Alpha");
