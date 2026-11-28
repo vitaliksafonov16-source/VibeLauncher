@@ -306,6 +306,35 @@ async function saveSettings() {
   }
 }
 
+async function searchModrinth() {
+  const query = $('modrinthQuery').value.trim();
+  if (!query) return;
+  $('modrinthResults').innerHTML = '<div class="card">Ищем на Modrinth…</div>';
+  try {
+    const hits = await call('modrinth_search', { query });
+    $('modrinthResults').replaceChildren();
+    for (const hit of hits) {
+      $('modrinthResults').append(makeCard(hit.title, `${hit.description}`, `${Math.round((hit.downloads || 0) / 1000)}K`, [
+        ['Установить', async () => {
+          try {
+            const result = await call('modrinth_install', { projectId: hit.id, gameVersion: selectedVersion, gameDir: state.gameDir });
+            toast(`Установлено: ${result.filename}`);
+          } catch (error) { toast(error.message || String(error)); }
+        }],
+      ]));
+    }
+    if (!hits.length) $('modrinthResults').innerHTML = '<div class="card">Ничего не найдено.</div>';
+  } catch (error) { toast(error.message || String(error)); }
+}
+
+async function checkUpdate() {
+  try {
+    const data = await call('check_update');
+    $('updateStatus').textContent = `Последний стабильный релиз: ${data.tag} · ${data.name}`;
+    if (data.url) await call('open_external', { url: data.url });
+  } catch (error) { $('updateStatus').textContent = error.message || String(error); }
+}
+
 document.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.page)));
 $('versionSelect').addEventListener('change', (event) => {
   selectedVersion = event.target.value;
@@ -334,6 +363,9 @@ $('toggleMods').addEventListener('click', async () => {
   } catch (error) { toast(error.message || String(error)); }
 });
 $('refreshSkins').addEventListener('click', loadSkins);
+$('modrinthSearch').addEventListener('click', searchModrinth);
+$('modrinthQuery').addEventListener('keydown', (event) => { if (event.key === 'Enter') searchModrinth(); });
+$('checkUpdate').addEventListener('click', checkUpdate);
 $('refreshConsole').addEventListener('click', loadConsole);
 $('saveSettings').addEventListener('click', saveSettings);
 $('glassMode').addEventListener('change', () => { settings = { ...settings, glassMode: $('glassMode').value }; applyTheme(); });

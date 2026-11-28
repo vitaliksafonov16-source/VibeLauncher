@@ -759,6 +759,84 @@ fn restore_backup(version_id: String, game_dir: String, name: String) -> Result<
     Ok(())
 }
 
+fn curl_json(url: &str) -> Result<Value, String> {
+    let output = Command::new("curl")
+        .args(["-sL", "--max-time", "40", "-H", "User-Agent: VibeLauncher-Tauri", url])
+        .creation_flags(0x08000000)
+        .output()
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err("Сетевая ошибка.".into());
+    }
+    serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn modrinth_search(query: String) -> Result<Value, String> {
+    let q = query.trim().replace(' ', "%20");
+    if q.is_empty() {
+        return Ok(json!([]));
+    }
+    let data = curl_json(&format!("https://api.modrinth.com/v2/search?query={q}&limit=12&index=relevance"))?;
+    let hits = data.get("hits").and_then(Value::as_array).cloned().unwrap_or_default();
+    Ok(Value::Array(hits.into_iter().map(|hit| json!({
+        "id": hit.get("project_id").and_then(Value::as_str).unwrap_or(""),
+        "slug": hit.get("slug").and_then(Value::as_str).unwrap_or(""),
+        "title": hit.get("title").and_then(Value::as_str).unwrap_or(""),
+        "description": hit.get("description").and_then(Value::as_str).unwrap_or(""),
+        "downloads": hit.get("downloads").and_then(Value::as_u64).unwrap_or(0),
+    })).collect()))
+}
+
+#[tauri::command]
+fn modrinth_install(project_id: String, game_version: String, game_dir: String) -> Result<Value, String> {
+    let url = format!(
+        "https://api.modrinth.com/v2/project/{project_id}/version?game_versions=%5B%22{game_version}%22%5D&loaders=%5B%22fabric%22%5D"
+    );
+    let versions = curl_json(&url)?;
+    let Some(version) = versions.as_array().and_then(|items| items.first()) else {
+        return Err("Нет версии для Fabric под эту версию игры.".into());
+    };
+    let Some(file) = version.get("files").and_then(Value::as_array).and_then(|files| files.first()) else {
+        return Err("У файла нет ссылки.".into());
+    };
+    let name = file.get("filename").and_then(Value::as_str).unwrap_or("mod.jar");
+    let download = file.get("url").and_then(Value::as_str).ok_or("Нет URL файла.")?;
+    let mods = PathBuf::from(&game_dir).join("instances").join(&game_version).join("mods");
+    fs::create_dir_all(&mods).map_err(|error| error.to_string())?;
+    let target = mods.join(name);
+    let status = Command::new("curl")
+        .args(["-sL", "--max-time", "180", "-o"])
+        .arg(&target)
+        .arg(download)
+        .creation_flags(0x08000000)
+        .status()
+        .map_err(|error| error.to_string())?;
+    if !status.success() {
+        return Err("Не удалось скачать мод.".into());
+    }
+    Ok(json!({ "filename": name, "path": target.to_string_lossy() }))
+}
+
+#[tauri::command]
+fn check_update() -> Result<Value, String> {
+    let data = curl_json("https://api.github.com/repos/vitaliksafonov16-source/VibeLauncher/releases/latest")?;
+    Ok(json!({
+        "tag": data.get("tag_name").and_then(Value::as_str).unwrap_or(""),
+        "name": data.get("name").and_then(Value::as_str).unwrap_or(""),
+        "url": data.get("html_url").and_then(Value::as_str).unwrap_or(""),
+        "current": "5.0.0-alpha",
+    }))
+}
+
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    if !url.starts_with("https://github.com/") {
+        return Err("Разрешены только GitHub-ссылки.".into());
+    }
+    Command::new("cmd").args(["/C", "start", "", &url]).spawn().map(|_| ()).map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn app_info() -> Value {
     let root = data_root();
@@ -837,7 +915,11 @@ fn main() {
             apply_skin,
             backup_instance,
             list_backups,
-            restore_backup
+            restore_backup,
+            modrinth_search,
+            modrinth_install,
+            check_update,
+            open_external
         ])
         .run(tauri::generate_context!())
         .expect("error while running VibeLauncher Alpha");
