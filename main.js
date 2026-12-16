@@ -171,6 +171,7 @@ function createWindow() {
   mainWindow.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
 
   mainWindow.once('ready-to-show', () => {
+    // Glass presets are CSS-only on an opaque window; never request native acrylic.
     mainWindow.show();
   });
   mainWindow.on('closed', () => {

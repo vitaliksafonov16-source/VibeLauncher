@@ -20,6 +20,8 @@ function patch(file, pattern, replacement) {
 }
 
 patch('package.json', /"version": "\d+\.\d+\.\d+"/, `"version": "${version}"`);
+patch('package-lock.json', /^  "version": "\d+\.\d+\.\d+"/m, `  "version": "${version}"`);
+patch('package-lock.json', /("packages": \{\s*"": \{\s*"name": "[^"]+",\s*"version": )"\d+\.\d+\.\d+"/, `$1"${version}"`);
 patch('package.json', /"description": "VibeLauncher \d+\.\d+\.\d+[^"]*"/, `"description": "VibeLauncher ${version} Express - fast, lightweight Minecraft launcher"`);
 patch('src/shared/constants.js', /const APP_VERSION = '\d+\.\d+\.\d+';/, `const APP_VERSION = '${version}';`);
 patch('src/shared/constants.js', /const APP_BUILD = '\d+\.\d+\.\d+';/, `const APP_BUILD = '${version}';`);

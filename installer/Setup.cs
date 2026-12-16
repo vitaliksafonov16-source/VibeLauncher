@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -75,6 +76,8 @@ namespace VibeLauncherSetup
         private bool silent;
         private bool updateMode;
         private Button resetButton;
+        private Button deleteButton;
+        private bool hasExisting;
         private volatile bool paused;
         private volatile bool canceled;
         private Stopwatch overall;
@@ -97,30 +100,94 @@ namespace VibeLauncherSetup
             FontFamily = new FontFamily("Segoe UI");
             Content = BuildUi();
             var existing = DetectExisting();
+            hasExisting = existing != null;
             if (existing != null)
             {
                 updateMode = true;
                 installDir = existing;
                 pathBox.Text = existing;
                 status.Text = "Найдена установка. Обновление сохранит data.";
-                installButton.Content = T("Обновить VibeLauncher", 18, Text, FontWeights.Bold, "Minecraft Default");
+                installButton.Content = T("Обновить", 18, Text, FontWeights.Bold, "Minecraft Default");
+                installButton.Width = 220;
+                deleteButton.Visibility = Visibility.Visible;
             }
+            else
+            {
+                status.Text = "Установка не найдена. Будет чистая установка.";
+                installButton.Content = T("Установить", 18, Text, FontWeights.Bold, "Minecraft Default");
+                installButton.Width = 260;
+                deleteButton.Visibility = Visibility.Collapsed;
+            }
+            resetButton.Visibility = Visibility.Collapsed;
+        }
+
+        private static void AddExisting(List<string> candidates, string dir)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(dir) && File.Exists(IOPath.Combine(dir, "VibeLauncher.exe")))
+                    candidates.Add(dir);
+            }
+            catch {}
         }
 
         private static string DetectExisting()
         {
-            var candidates = new[]
+            var candidates = new List<string>();
+            AddExisting(candidates, IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VibeLauncher"));
+            AddExisting(candidates, IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "VibeLauncher"));
+            AddExisting(candidates, IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VibeLauncher"));
+            AddExisting(candidates, IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "VibeLauncher"));
+            AddExisting(candidates, IOPath.Combine(AppDomain.CurrentDomain.BaseDirectory, "VibeLauncher"));
+            AddExisting(candidates, AppDomain.CurrentDomain.BaseDirectory);
+
+            foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
             {
-                IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VibeLauncher"),
-                IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VibeLauncher"),
-                IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "VibeLauncher"),
-                IOPath.Combine(AppDomain.CurrentDomain.BaseDirectory, "VibeLauncher"),
-            };
-            foreach (var dir in candidates)
-            {
-                try { if (File.Exists(IOPath.Combine(dir, "VibeLauncher.exe"))) return dir; } catch {}
+                foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                {
+                    try
+                    {
+                        var hive = root == Registry.LocalMachine ? RegistryHive.LocalMachine : RegistryHive.CurrentUser;
+                        using (var baseKey = RegistryKey.OpenBaseKey(hive, view))
+                        using (var uninstall = baseKey.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall"))
+                        {
+                            if (uninstall != null)
+                                foreach (var name in uninstall.GetSubKeyNames())
+                                {
+                                    using (var key = uninstall.OpenSubKey(name))
+                                    {
+                                        var display = key == null ? null : key.GetValue("DisplayName") as string;
+                                        if (display == null || !display.Contains("VibeLauncher")) continue;
+                                        AddExisting(candidates, key.GetValue("InstallLocation") as string);
+                                        var icon = key.GetValue("DisplayIcon") as string;
+                                        if (!string.IsNullOrEmpty(icon)) AddExisting(candidates, IOPath.GetDirectoryName(icon.Trim('"', ' ')));
+                                    }
+                                }
+                        }
+                    }
+                    catch {}
+                }
             }
-            return null;
+
+            foreach (var shortcut in new[]
+            {
+                IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "VibeLauncher.lnk"),
+                IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "VibeLauncher", "VibeLauncher.lnk"),
+            })
+            {
+                try
+                {
+                    if (!File.Exists(shortcut)) continue;
+                    var shellType = Type.GetTypeFromProgID("WScript.Shell");
+                    if (shellType == null) continue;
+                    var shell = Activator.CreateInstance(shellType);
+                    var link = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { shortcut });
+                    var target = link.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, link, null) as string;
+                    if (!string.IsNullOrEmpty(target)) AddExisting(candidates, IOPath.GetDirectoryName(target));
+                }
+                catch {}
+            }
+            return candidates.FirstOrDefault();
         }
 
         private static Brush B(string hex) { return (Brush)new BrushConverter().ConvertFromString(hex); }
@@ -393,12 +460,16 @@ namespace VibeLauncherSetup
             Canvas.SetLeft(cancelButton, 472); Canvas.SetTop(cancelButton, 547); c.Children.Add(cancelButton);
             cancelButton.Click += (s, e) => CancelOrClose();
 
-            installButton = StoneButton("Установить", 176, 44, true);
+            installButton = StoneButton("Установить", 260, 44, true);
             Canvas.SetLeft(installButton, 32); Canvas.SetTop(installButton, 547); c.Children.Add(installButton);
             installButton.Click += async (s, e) => await OnInstallClick();
-            resetButton = StoneButton("Сброс", 176, 44, false);
-            Canvas.SetLeft(resetButton, 220); Canvas.SetTop(resetButton, 547); c.Children.Add(resetButton);
+            resetButton = StoneButton("Сброс", 150, 44, false);
+            Canvas.SetLeft(resetButton, 304); Canvas.SetTop(resetButton, 547); c.Children.Add(resetButton);
             resetButton.Click += (s, e) => ResetLauncher();
+            deleteButton = StoneButton("Удалить", 150, 44, false);
+            Canvas.SetLeft(deleteButton, 260); Canvas.SetTop(deleteButton, 547); c.Children.Add(deleteButton);
+            deleteButton.Click += (s, e) => DeleteLauncher();
+            deleteButton.Visibility = Visibility.Collapsed;
             pauseButton.Visibility = Visibility.Collapsed;
             cancelButton.Visibility = Visibility.Collapsed;
 
@@ -441,6 +512,45 @@ namespace VibeLauncherSetup
             b.MouseEnter += (s, e) => b.Background = primary ? B("#4C3573") : B("#4A3F63");
             b.MouseLeave += (s, e) => b.Background = primary ? B("#3B2A5A") : Stone;
             return b;
+        }
+
+        private void DeleteLauncher()
+        {
+            if (running) return;
+            if (Process.GetProcessesByName("VibeLauncher").Length > 0)
+            {
+                MessageBox.Show(this, "Закрой VibeLauncher перед удалением.", "VibeLauncher Setup", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (!File.Exists(IOPath.Combine(installDir, "VibeLauncher.exe")))
+            {
+                status.Text = "VibeLauncher.exe не найден. Удалять нечего.";
+                return;
+            }
+            if (MessageBox.Show(this, "Удалить файлы VibeLauncher? Папка data с мирами и аккаунтами останется.", "VibeLauncher Setup", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            try
+            {
+                foreach (var entry in Directory.GetFileSystemEntries(installDir))
+                {
+                    if (string.Equals(IOPath.GetFileName(entry), "data", StringComparison.OrdinalIgnoreCase)) continue;
+                    try { if (Directory.Exists(entry)) Directory.Delete(entry, true); else File.Delete(entry); } catch {}
+                }
+                try { File.Delete(IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "VibeLauncher.lnk")); } catch {}
+                try { File.Delete(IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "VibeLauncher", "VibeLauncher.lnk")); } catch {}
+                hasExisting = false;
+                updateMode = false;
+                installed = false;
+                installButton.Content = T("Установить", 18, Text, FontWeights.Bold, "Minecraft Default");
+                installButton.Width = 260;
+                installButton.Visibility = Visibility.Visible;
+                deleteButton.Visibility = Visibility.Collapsed;
+                resetButton.Visibility = Visibility.Collapsed;
+                status.Text = "Файлы удалены. data сохранена.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "VibeLauncher Setup", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void ResetLauncher()
@@ -552,6 +662,7 @@ namespace VibeLauncherSetup
             paused = false;
             canceled = false;
             installButton.Visibility = Visibility.Collapsed;
+            deleteButton.Visibility = Visibility.Collapsed;
             chooseButton.IsEnabled = false;
             pauseButton.Visibility = Visibility.Visible;
             cancelButton.Visibility = Visibility.Visible;
@@ -629,6 +740,7 @@ namespace VibeLauncherSetup
                     "Установлено: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine +
                     "Папка: " + installDir + Environment.NewLine);
                 installed = true;
+                hasExisting = true;
                 running = false;
                 SetStep(2);
                 status.Text = updateMode ? "Готово. VibeLauncher обновлён, data сохранена." : "Готово. Ярлык создан на рабочем столе.";
@@ -649,9 +761,11 @@ namespace VibeLauncherSetup
                 chooseButton.IsEnabled = true;
                 pauseButton.Visibility = Visibility.Collapsed;
                 cancelButton.Visibility = Visibility.Collapsed;
-                installButton.Content = T("Установить", 18, Text, FontWeights.Bold, "Minecraft Default");
+                installButton.Content = T(hasExisting ? "Обновить" : "Установить", 18, Text, FontWeights.Bold, "Minecraft Default");
+                installButton.Width = hasExisting ? 220 : 260;
                 installButton.Visibility = Visibility.Visible;
                 installButton.IsEnabled = true;
+                deleteButton.Visibility = hasExisting ? Visibility.Visible : Visibility.Collapsed;
             }
             catch (Exception ex)
             {
@@ -662,6 +776,7 @@ namespace VibeLauncherSetup
                 cancelButton.Visibility = Visibility.Collapsed;
                 installButton.Visibility = Visibility.Visible;
                 installButton.IsEnabled = true;
+                deleteButton.Visibility = hasExisting ? Visibility.Visible : Visibility.Collapsed;
                 status.Text = "Ошибка: " + ex.Message;
                 MessageBox.Show(this, ex.Message, "VibeLauncher Setup", MessageBoxButton.OK, MessageBoxImage.Error);
             }

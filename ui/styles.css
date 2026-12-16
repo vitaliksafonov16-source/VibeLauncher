@@ -3,7 +3,7 @@
   --bg: #0b0716;
   --bg-deep: #07040e;
   --sidebar: #0e0818;
-  --surface: var(--surface);
+  --surface: #120c20;
   --surface-2: #1c1430;
   --surface-3: #241a3d;
   --stone: var(--surface);
@@ -16,7 +16,7 @@
   --muted-2: #6f668c;
   --accent: #a855f7;
   --accent-2: #ec4899;
-  --accent-bright: var(--accent-bright);
+  --accent-bright: #d8b4fe;
   --accent-dark: #6d28d9;
   --accent-ink: #1a0b2e;
   --accent-muted: #2a1f45;
