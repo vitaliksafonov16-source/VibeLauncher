@@ -24,6 +24,9 @@ export function setHearts(container, percent = 0, { beating = false } = {}) {
   const hearts = [...container.children];
   if (hearts.length === 0) createHearts(container);
   const value = Math.max(0, Math.min(100, Number(percent) || 0));
+  const key = `${value.toFixed(1)}:${Boolean(beating)}:${container.children.length}`;
+  if (container.dataset.heartKey === key) return;
+  container.dataset.heartKey = key;
   [...container.children].forEach((heart, index) => {
     const fill = Math.max(0, Math.min(1, value / 10 - index));
     heart.style.setProperty('--p', fill.toFixed(3));

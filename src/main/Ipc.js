@@ -35,7 +35,7 @@ function publicSkin(skin) {
 
 function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
   const {
-    paths, logger, accounts, elyby, microsoft, authProviders, versions, settings, install, launch, java, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, update,
+    paths, logger, accounts, elyby, microsoft, authProviders, versions, settings, install, launch, java, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, update, http,
     recentSessions,
   } = services;
 
@@ -481,6 +481,13 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     app.quit();
     return true;
   });
+  handle('window:set-glass', async (_event, payload) => {
+    const mode = ['off', 'soft', 'frosted', 'ultra'].includes(payload?.mode) ? payload.mode : 'soft';
+    // Glass presets are rendered entirely in CSS on an opaque window. Native
+    // acrylic used to tint the whole app grey and leak the desktop through.
+    try { getWindow()?.setBackgroundMaterial('none'); } catch {}
+    return { mode };
+  });
   handle('window:minimize', async () => {
     getWindow()?.minimize();
     return true;
@@ -559,12 +566,11 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     result.modsOff = fs.existsSync(path.join(instanceDir, 'mods.off'));
     for (const [type, folder] of Object.entries(folders)) {
       try {
-        fs.mkdirSync(folder, { recursive: true });
-        const names = fs.readdirSync(folder, { withFileTypes: true })
-          .filter((entry) => entry.isDirectory() || (type === 'mods' ? /\.(jar|zip)(\.disabled)?$/i : /\.(jar|zip)$/i).test(entry.name))
-          .map((entry) => entry.name)
-          .slice(0, 200);
-        result[type] = { path: folder, count: names.length, names };
+        await fs.promises.mkdir(folder, { recursive: true });
+        const entries = await fs.promises.readdir(folder, { withFileTypes: true });
+        const matching = entries.filter((entry) => entry.isDirectory() || (type === 'mods' ? /\.(jar|zip)(\.disabled)?$/i : /\.(jar|zip)$/i).test(entry.name));
+        const names = matching.slice(0, 200).map((entry) => entry.name);
+        result[type] = { path: folder, count: matching.length, names, truncated: matching.length > names.length };
       } catch (error) {
         result[type] = { path: folder, count: 0, names: [], error: error.message };
       }
@@ -596,6 +602,33 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     return packImporter.importFile(result.filePaths[0], { versionId, gameDir: settings.getGameDir() });
   });
   handle('modrinth:search', async (_event, payload) => modrinth.search(payload || {}));
+  handle('packs:list', async () => {
+    const root = path.join(paths.instancesDir(settings.getGameDir()), 'packs');
+    try {
+      await fs.promises.access(root);
+    } catch { return []; }
+    const packs = [];
+    let entries = [];
+    try { entries = await fs.promises.readdir(root, { withFileTypes: true }); } catch { return []; }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const dir = path.join(root, entry.name);
+      try {
+        const text = await fs.promises.readFile(path.join(dir, 'pack.json'), 'utf8');
+        const meta = JSON.parse(text);
+        packs.push({ id: entry.name, path: dir, ...meta });
+      } catch {}
+    }
+    return packs;
+  });
+  handle('packs:open', async (_event, payload) => {
+    const dir = String(payload?.path || '');
+    const root = path.join(paths.instancesDir(settings.getGameDir()), 'packs');
+    if (!dir.startsWith(root + path.sep) || !fs.existsSync(dir)) throw new Error('Папка сборки не найдена.');
+    const error = await shell.openPath(dir);
+    if (error) throw new Error(error);
+    return true;
+  });
   handle('modrinth:install-modpack', async (_event, payload) => {
     const versionId = String(payload?.versionId || '');
     if (!versionId) throw new Error('Сначала выберите установленную сборку.');
@@ -604,10 +637,25 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     const version = versions.find((item) => (item.files || []).some((file) => /\.mrpack$/i.test(file.filename)));
     const file = version?.files?.find((entry) => /\.mrpack$/i.test(entry.filename));
     if (!file) throw new Error('У этой сборки нет .mrpack для выбранной версии.');
+    const gameDir = settings.getGameDir();
+    const packId = `${projectId.replace(/[^A-Za-z0-9_.-]/g, '_')}-${Date.now()}`;
+    const packRoot = path.join(paths.instancesDir(gameDir), 'packs', packId);
+    fs.mkdirSync(packRoot, { recursive: true });
+    for (const folder of ['mods', 'shaderpacks', 'resourcepacks', 'saves', 'config', 'logs']) {
+      fs.mkdirSync(path.join(packRoot, folder), { recursive: true });
+    }
     const temp = path.join(app.getPath('temp'), `vibe-modpack-${Date.now()}.mrpack`);
     try {
       await http.download(file.url, temp, { sha1: file.hashes?.sha1, size: file.size });
-      return await packImporter.importFile(temp, { versionId, gameDir: settings.getGameDir() });
+      const result = await packImporter.importFile(temp, { versionId, gameDir, instanceDir: packRoot });
+      fs.writeFileSync(path.join(packRoot, 'pack.json'), JSON.stringify({
+        name: result.name,
+        baseVersion: versionId,
+        projectId,
+        createdAt: new Date().toISOString(),
+        separate: true,
+      }, null, 2), 'utf8');
+      return { ...result, packPath: packRoot, baseVersion: versionId, separate: true };
     } finally {
       try { fs.rmSync(temp, { force: true }); } catch {}
     }
@@ -667,12 +715,12 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
       'versions:list', 'versions:details', 'versions:status',
       'install:start', 'install:verify', 'install:cancel',
       'launch:start', 'launch:stop', 'launch:state',
-      'settings:get', 'settings:save', 'settings:chooseGameDir', 'settings:chooseJava', 'settings:choosePanorama', 'settings:panorama', 'settings:autoPanorama', 'theme:set-icon', 'update:check', 'update:install',
+      'settings:get', 'settings:save', 'settings:chooseGameDir', 'settings:chooseJava', 'settings:choosePanorama', 'settings:panorama', 'settings:autoPanorama', 'theme:set-icon', 'update:check', 'update:install', 'window:set-glass',
       'settings:detectJava', 'settings:downloadJava',
       'logs:list', 'logs:read', 'logs:openFolder',
       'app:openDataFolder', 'app:openPath', 'app:quit', 'app:version',
       'window:minimize', 'window:maximize', 'window:close', 'window:state',
-      'content:scan', 'content:open', 'content:import-pack', 'content:mods-toggle', 'content:mod-toggle', 'modrinth:search', 'modrinth:install', 'modrinth:install-modpack', 'loaders:performance', 'loaders:forge', 'loaders:state', 'loaders:switch',
+      'content:scan', 'content:open', 'content:import-pack', 'content:mods-toggle', 'content:mod-toggle', 'packs:list', 'packs:open', 'modrinth:search', 'modrinth:install', 'modrinth:install-modpack', 'loaders:performance', 'loaders:forge', 'loaders:state', 'loaders:switch',
     ]) {
       ipcMain.removeHandler(channel);
     }

@@ -73,11 +73,14 @@ function failBoot(error) {
 let avatarKey = '';
 
 function clearAccountAvatar() {
-  const avatar = $('accountAvatar');
-  const face = $('accountAvatarFace');
-  if (!avatar || !face) return;
-  avatar.classList.remove('has-skin');
-  face.style.backgroundImage = '';
+  const homeFace = $('homeAvatarFace');
+  if (homeFace) homeFace.style.backgroundImage = '';
+  for (const avatar of [$('accountAvatar'), $('railAvatar')]) {
+    if (!avatar) continue;
+    avatar.classList.remove('has-skin');
+    const face = avatar.querySelector('.skin-head-face');
+    if (face) face.style.backgroundImage = '';
+  }
 }
 
 async function refreshAccountAvatar(state) {
@@ -97,8 +100,18 @@ async function refreshAccountAvatar(state) {
     const result = await call(vibe.skins.accountAvatar({ versionId: state.selectedId || '' }));
     if (key !== avatarKey) return;
     if (result?.skin?.image) {
-      face.style.backgroundImage = `url("${result.skin.image}")`;
-      avatar.classList.add('has-skin');
+      // Head front face lives at (8,8) in the 64-wide texture sheet. With an
+      // 8x zoom the X offset is 1/7; legacy 64x32 sheets need 2/7 vertically.
+      const legacy = result.skin.height > 0 && result.skin.height * 2 === result.skin.width;
+      const position = `14.2857% ${legacy ? '28.5714%' : '14.2857%'}`;
+      for (const id of ['accountAvatarFace', 'railAvatarFace', 'homeAvatarFace']) {
+        const target = $(id);
+        if (!target) continue;
+        target.style.backgroundImage = `url("${result.skin.image}")`;
+        target.style.backgroundPosition = position;
+      }
+      $('accountAvatar')?.classList.add('has-skin');
+      $('railAvatar')?.classList.add('has-skin');
     } else {
       clearAccountAvatar();
     }
@@ -117,6 +130,12 @@ function renderAccount(state) {
     ? microsoft ? 'Microsoft · Minecraft' : elyby ? 'Ely.by аккаунт' : 'локальный аккаунт'
     : 'не авторизован';
   $('homeNick').textContent = user?.username || 'гость';
+  const railName = $('railAccountName');
+  if (railName) railName.textContent = user?.username || 'Гость';
+  const railType = $('railAccountType');
+  if (railType) railType.textContent = user
+    ? microsoft ? 'Microsoft · лицензия' : elyby ? 'Ely.by аккаунт' : 'локальный аккаунт'
+    : 'не авторизован';
   $('settingsAccountName').textContent = user?.username || 'Гость';
   const settingsType = $('settingsAccountType');
   if (settingsType) settingsType.textContent = user
@@ -131,10 +150,14 @@ function showWelcome(user) {
   if (!user) return;
   const overlay = $('welcomeOverlay');
   const container = $('welcomePixel');
+  const styles = getComputedStyle(document.documentElement);
+  const accentBright = styles.getPropertyValue('--accent-bright').trim() || '#d8b4fe';
+  const textColor = styles.getPropertyValue('--text').trim() || '#f5f2ff';
+  const shadow = styles.getPropertyValue('--bg-deep').trim() || '#07040e';
   renderPixelText(container, [
-    { text: 'привет ', color: '#b7e783' },
-    { text: `"${user.username}"`, color: '#f2f2e7' },
-  ], { scale: 7, shadow: '#080c06' });
+    { text: 'привет ', color: accentBright },
+    { text: `"${user.username}"`, color: textColor },
+  ], { scale: 7, shadow });
   overlay.classList.remove('hidden', 'done');
   clearTimeout(welcomeTimer);
   welcomeTimer = setTimeout(() => hideWelcome(), 5600);
@@ -194,6 +217,80 @@ function updateVersionModal(state) {
   $('modalProgressPercent').textContent = `${Math.round(state.progress.percent || (installed ? 100 : 0))}%`;
 }
 
+function setupCommandPalette({ navigate, store, settingsView, notify }) {
+  const overlay = document.getElementById('commandPalette');
+  const input = document.getElementById('commandInput');
+  const list = document.getElementById('commandList');
+  const commands = [
+    ['Главная', 'home', () => navigate('home')],
+    ['Мои сборки', 'builds', () => navigate('builds')],
+    ['Каталог версий', 'catalog', () => navigate('catalog')],
+    ['Контент', 'content', () => navigate('content')],
+    ['Скины', 'skins', () => navigate('skins')],
+    ['Modrinth', 'modrinth', () => navigate('modrinth')],
+    ['Настройки', 'settings', () => navigate('settings')],
+    ['Консоль', 'console', () => navigate('console')],
+    ['Проверить обновление', 'update', async () => {
+      const result = await call(vibe.update.check({ force: true }));
+      notify(result.available ? `Доступна версия ${result.latest}` : 'Обновлений нет', 'info');
+    }],
+    ['Стекло: мягкое', 'glass', () => setGlass('soft')],
+    ['Стекло: матовое', 'glass', () => setGlass('frosted')],
+    ['Стекло: ультра', 'glass', () => setGlass('ultra')],
+    ['Стекло: выключить', 'glass', () => setGlass('off')],
+  ];
+  async function setGlass(mode) {
+    const saved = await store.saveSettings({ glassMode: mode, glass: mode !== 'off' });
+    applyTheme(saved);
+    settingsView?.apply(saved, store.get().appInfo);
+    await call(vibe.window.setGlass({ mode })).catch(() => {});
+    notify(`Стекло: ${mode}`, 'info');
+  }
+  let filtered = commands;
+  let active = 0;
+  function render() {
+    list.replaceChildren();
+    filtered.forEach(([label, hint, action], index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `command-item${index === active ? ' active' : ''}`;
+      button.innerHTML = '<span></span><small></small>';
+      button.firstChild.textContent = label;
+      button.lastChild.textContent = hint;
+      button.addEventListener('click', async () => { overlay.classList.add('hidden'); await action(); });
+      list.append(button);
+    });
+  }
+  function open() {
+    overlay.classList.remove('hidden');
+    input.value = '';
+    filtered = commands;
+    active = 0;
+    render();
+    input.focus();
+  }
+  function close() { overlay.classList.add('hidden'); }
+  input.addEventListener('input', () => {
+    const query = input.value.toLowerCase();
+    filtered = commands.filter(([label]) => label.toLowerCase().includes(query));
+    active = 0;
+    render();
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') close();
+    if (event.key === 'ArrowDown') { active = Math.min(filtered.length - 1, active + 1); render(); event.preventDefault(); }
+    if (event.key === 'ArrowUp') { active = Math.max(0, active - 1); render(); event.preventDefault(); }
+    if (event.key === 'Enter' && filtered[active]) { close(); filtered[active][2](); }
+  });
+  overlay.addEventListener('click', (event) => { if (event.target === overlay) close(); });
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      if (overlay.classList.contains('hidden')) open(); else close();
+    }
+  });
+}
+
 function setupUpdater(store, notify) {
   let pending = null;
   const banner = document.getElementById('updateBanner');
@@ -234,10 +331,17 @@ async function boot() {
   let skinsView;
 
   const navigate = (name) => {
+    const activeView = document.querySelector(`.view[data-view="${name}"]`);
+    if (activeView && activeView.classList.contains('active')) {
+      if (name === 'home') homeView?.show(store.get());
+      return;
+    }
     document.querySelectorAll('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === name));
     document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.nav === name));
+    if (name === 'home') homeView?.show(store.get());
     if (name === 'console') logsView?.refresh();
     if (name === 'content') contentView?.show();
+    if (name === 'builds') buildsView?.show();
     if (name === 'modrinth') modrinthView?.show();
     if (name === 'skins') skinsView?.show();
     if (name === 'settings') {
@@ -245,9 +349,22 @@ async function boot() {
       settingsView?.setAccount(store.get().user);
       settingsView?.setManifest(store.get());
     }
-    if (name === 'catalog') catalogView?.renderList(store.get());
+    if (name === 'catalog') catalogView?.show(store.get());
     $('statusText').textContent = name === 'catalog' ? 'Каталог версий' : 'Готово';
   };
+
+  const globalSearch = document.getElementById('globalSearch');
+  globalSearch?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const query = globalSearch.value.trim();
+    const target = document.getElementById('modrinthSearch');
+    navigate('modrinth');
+    requestAnimationFrame(() => {
+      if (target) target.value = query;
+      document.getElementById('modrinthSearchBtn')?.click();
+    });
+  });
 
   const openVersionModal = () => {
     if (!store.get().selectedId) { navigate('catalog'); return; }
@@ -276,7 +393,7 @@ async function boot() {
         notify(mode === 'register' ? `Аккаунт ${user.username} создан` : mode === 'elyby' ? `Ely.by: ${user.username}` : mode === 'microsoft' ? `Minecraft: ${user.username}` : `Вы вошли как ${user.username}`, 'info');
       },
     });
-    homeView = new HomeView(store, { openVersionModal, openDialog, navigate, openContent });
+    homeView = new HomeView(store, { openVersionModal, openDialog, navigate, openContent, notify });
     catalogView = new CatalogView(store, { openVersionModal, notify });
     buildsView = new BuildsView(store, { navigate, openVersionModal });
     contentView = new ContentView({ notify, store });
@@ -304,6 +421,13 @@ async function boot() {
         settingsView.apply(saved, store.get().appInfo);
         await store.loadVersions({ preferred: store.get().selectedId });
         if (document.querySelector('[data-view="content"]').classList.contains('active')) contentView.refresh();
+        return saved;
+      },
+      // Personalization (theme/accent/glass/motion) is saved instantly and must
+      // not trigger a version list reload, so it uses a lighter path.
+      onPersonalize: async (patch) => {
+        const saved = await store.saveSettings(patch);
+        applyTheme(saved);
         return saved;
       },
     });
@@ -395,9 +519,9 @@ async function boot() {
       if (data?.level === 'error') setStatus(data.message);
     });
 
-    $('titlebarBuild').textContent = 'Beta-Test · 3.0.0';
-    $('statusRight').textContent = `${info.name} · Beta-Test 3.0.0`;
-    document.title = `${info.name} · Beta-Test 3.0.0`;
+    $('titlebarBuild').textContent = `v${info.version} Express`;
+    $('statusRight').textContent = `${info.name} · ${info.version} Express`;
+    document.title = `${info.name} · ${info.version} Express`;
 
     if (!store.get().user) {
       setStatus('Войдите в аккаунт VibeLauncher');
@@ -418,6 +542,7 @@ async function boot() {
     }
     vibe.ready();
     setupUpdater(store, notify);
+    setupCommandPalette({ navigate, store, settingsView, notify });
   } catch (error) {
     failBoot(error);
     console.error(error);

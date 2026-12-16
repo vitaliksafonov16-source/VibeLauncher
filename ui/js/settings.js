@@ -2,13 +2,15 @@ import { call, formatDateTime, vibe } from './api.js';
 import { THEMES, applyPanorama, applyTheme } from './theme.js';
 
 export class SettingsView {
-  constructor({ notify, onSaved, onLogout, openContent }) {
+  constructor({ notify, onSaved, onPersonalize, onLogout, openContent }) {
     this.notify = notify;
     this.onSaved = onSaved;
+    this.onPersonalize = onPersonalize;
     this.onLogout = onLogout;
     this.openContent = openContent;
     this.settings = null;
     this.appInfo = null;
+    this.persistTimer = null;
     this.javaList = [];
     this.busy = false;
     this.tabs = [...document.querySelectorAll('.settings-tab')];
@@ -75,21 +77,39 @@ export class SettingsView {
         this.accentColor.value = theme.accent;
         document.getElementById('accentValue').textContent = theme.accent.toUpperCase();
         this.syncThemeCards();
-        applyTheme(this.settings);
+        this.personalize({ theme: id, accent: '' });
       });
       this.themeGrid.append(button);
     }
+    document.getElementById('glassPreset')?.addEventListener('change', (event) => {
+      this.settings = { ...this.settings, glassMode: event.target.value, glass: event.target.value !== 'off' };
+      applyTheme(this.settings);
+      this.personalize({ glassMode: event.target.value, glass: event.target.value !== 'off' });
+      call(vibe.window.setGlass({ mode: event.target.value })).catch(() => {});
+    });
     this.accentColor?.addEventListener('input', () => {
       this.settings = { ...this.settings, accent: this.accentColor.value };
       document.getElementById('accentValue').textContent = this.accentColor.value.toUpperCase();
       applyTheme(this.settings);
+      this.personalize({ accent: this.accentColor.value });
     });
     document.getElementById('accentReset')?.addEventListener('click', () => {
       this.settings = { ...this.settings, accent: '' };
-      const theme = THEMES[this.settings.theme] || THEMES.forest;
+      const theme = THEMES[this.settings.theme] || THEMES.vibe;
       this.accentColor.value = theme.accent;
       document.getElementById('accentValue').textContent = theme.accent.toUpperCase();
       applyTheme(this.settings);
+      this.personalize({ accent: '' });
+    });
+    document.getElementById('reduceMotionToggle')?.addEventListener('change', (event) => {
+      this.settings = { ...this.settings, reduceMotion: event.target.checked };
+      applyTheme(this.settings);
+      this.personalize({ reduceMotion: event.target.checked });
+    });
+    document.getElementById('compactToggle')?.addEventListener('change', (event) => {
+      this.settings = { ...this.settings, compactMode: event.target.checked };
+      applyTheme(this.settings);
+      this.personalize({ compactMode: event.target.checked });
     });
     document.getElementById('choosePanorama')?.addEventListener('click', () => this.choosePanorama());
     document.getElementById('autoPanorama')?.addEventListener('click', () => this.autoPanorama());
@@ -102,8 +122,25 @@ export class SettingsView {
   }
 
   syncThemeCards() {
-    const current = this.settings?.theme || 'forest';
+    const current = this.settings?.theme || 'vibe';
     this.themeGrid?.querySelectorAll('[data-theme]').forEach((card) => card.classList.toggle('active', card.dataset.theme === current));
+  }
+
+  // Personalization is persisted the moment it changes. Previously the theme
+  // was only written when "Сохранить" was pressed, so relaunching without that
+  // click looked like the launcher had reset the user's theme.
+  personalize(patch) {
+    if (!this.onPersonalize) return;
+    clearTimeout(this.persistTimer);
+    this.persistTimer = setTimeout(async () => {
+      this.persistTimer = null;
+      try {
+        const saved = await this.onPersonalize(patch);
+        if (saved) this.settings = { ...saved };
+      } catch (error) {
+        this.notify?.(`Не удалось сохранить оформление: ${error.message}`, 'warn');
+      }
+    }, 320);
   }
 
   async checkUpdate() {
@@ -155,10 +192,11 @@ export class SettingsView {
     document.getElementById('dataRoot').textContent = appInfo?.dataRoot || '—';
     applyTheme(settings);
     this.syncThemeCards();
-    const theme = THEMES[settings.theme] || THEMES.forest;
+    const theme = THEMES[settings.theme] || THEMES.vibe;
     this.accentColor.value = settings.accent || theme.accent;
     document.getElementById('accentValue').textContent = (settings.accent || theme.accent).toUpperCase();
-    document.getElementById('glassToggle').checked = settings.glass !== false;
+    const glassMode = settings.glassMode || (settings.glass === false ? 'off' : 'soft');
+    document.getElementById('glassPreset').value = glassMode;
     document.getElementById('reduceMotionToggle').checked = Boolean(settings.reduceMotion);
     document.getElementById('compactToggle').checked = Boolean(settings.compactMode);
     document.getElementById('updateRepo').value = settings.updateRepo || '';
@@ -269,6 +307,8 @@ export class SettingsView {
 
   async save() {
     if (this.busy) return;
+    clearTimeout(this.persistTimer);
+    this.persistTimer = null;
     this.busy = true;
     const button = document.getElementById('saveSettings');
     button.disabled = true;
@@ -279,9 +319,10 @@ export class SettingsView {
         autoJava: this.javaMode.value === 'auto',
         javaPath: this.javaMode.value === 'manual' ? this.javaPath.value : '',
         autoDownloadJava: document.getElementById('autoDownloadJava').checked,
-        theme: this.settings?.theme || 'forest',
+        theme: this.settings?.theme || 'vibe',
         accent: this.settings?.accent || '',
-        glass: document.getElementById('glassToggle').checked,
+        glassMode: document.getElementById('glassPreset').value,
+        glass: document.getElementById('glassPreset').value !== 'off',
         reduceMotion: document.getElementById('reduceMotionToggle').checked,
         compactMode: document.getElementById('compactToggle').checked,
         panorama: this.settings?.panorama || '',

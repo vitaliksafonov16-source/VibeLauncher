@@ -47,11 +47,12 @@ class LoaderManager {
     };
   }
 
-  analyzeMods(versionId, gameDir, target) {
+  async analyzeMods(versionId, gameDir, target) {
     const modsDir = this.paths.instanceSubdir(versionId, 'mods', gameDir);
-    if (!fs.existsSync(modsDir)) return [];
+    let names;
+    try { names = await fs.promises.readdir(modsDir); } catch { return []; }
     const result = [];
-    for (const name of fs.readdirSync(modsDir)) {
+    for (const name of names) {
       if (!name.toLowerCase().endsWith('.jar')) continue;
       const file = path.join(modsDir, name);
       let fabric = false;
@@ -68,11 +69,14 @@ class LoaderManager {
           : target === 'forge' ? 'это Fabric-мод, а не Forge' : 'это мод, а не ванильный клиент';
         result.push({ name, reason });
       }
+      // Large mod folders used to block the main process while every jar was
+      // opened; let IPC and the renderer breathe between archives.
+      await new Promise((resolve) => setImmediate(resolve));
     }
     return result;
   }
 
-  disableIncompatibleMods(versionId, gameDir, mods) {
+  async disableIncompatibleMods(versionId, gameDir, mods) {
     if (!mods.length) return [];
     const source = this.paths.instanceSubdir(versionId, 'mods', gameDir);
     const target = path.join(this.paths.instanceDir(versionId, gameDir), 'mods.incompatible', new Date().toISOString().replace(/[:.]/g, '-'));
@@ -80,7 +84,7 @@ class LoaderManager {
     const moved = [];
     for (const mod of mods) {
       try {
-        fs.renameSync(path.join(source, mod.name), path.join(target, mod.name));
+        await fs.promises.rename(path.join(source, mod.name), path.join(target, mod.name));
         moved.push(mod.name);
       } catch {}
     }
@@ -90,13 +94,13 @@ class LoaderManager {
   async switchLoader({ versionId, gameDir, settings, target, acceptRemoval }) {
     if (!['fabric', 'forge', 'vanilla'].includes(target)) throw new Error('Неизвестный загрузчик.');
     const state = this.getState(versionId, gameDir);
-    const incompatible = target === 'vanilla' ? this.analyzeMods(versionId, gameDir, 'vanilla') : this.analyzeMods(versionId, gameDir, target);
+    const incompatible = await this.analyzeMods(versionId, gameDir, target);
     if (incompatible.length && !acceptRemoval) {
       return { requiresConfirmation: true, target, current: state.loader, incompatible };
     }
     if (target === 'fabric' && !state.fabric) await this.installFabric(versionId, gameDir);
     if (target === 'forge' && !state.forge) await this.installForge({ versionId, gameDir, settings });
-    if (incompatible.length) this.disableIncompatibleMods(versionId, gameDir, incompatible);
+    if (incompatible.length) await this.disableIncompatibleMods(versionId, gameDir, incompatible);
     const fabricMarker = this.marker(versionId, gameDir);
     const forgeMarker = this.forgeMarker(versionId, gameDir);
     if (target === 'fabric') {
@@ -123,26 +127,27 @@ class LoaderManager {
     return { requiresConfirmation: false, target, current: target, incompatible, moved: incompatible.map((m) => m.name), state: this.getState(versionId, gameDir) };
   }
 
-  setModsEnabled(versionId, gameDir, enabled) {
+  async setModsEnabled(versionId, gameDir, enabled) {
     const instance = this.paths.instanceDir(versionId, gameDir);
     const mods = path.join(instance, 'mods');
     const off = path.join(instance, 'mods.off');
+    const moveAll = async (from, to) => {
+      ensureDir(to);
+      for (const name of await fs.promises.readdir(from)) {
+        await fs.promises.rename(path.join(from, name), path.join(to, name));
+      }
+      await fs.promises.rmdir(from);
+    };
+    const exists = async (dir) => fs.promises.access(dir).then(() => true, () => false);
     if (enabled) {
-      if (!fs.existsSync(mods) && fs.existsSync(off)) fs.renameSync(off, mods);
-      else if (fs.existsSync(off)) {
-        ensureDir(mods);
-        for (const name of fs.readdirSync(off)) fs.renameSync(path.join(off, name), path.join(mods, name));
-        fs.rmdirSync(off);
-      }
-    } else if (fs.existsSync(mods)) {
-      if (!fs.existsSync(off)) fs.renameSync(mods, off);
-      else {
-        ensureDir(off);
-        for (const name of fs.readdirSync(mods)) fs.renameSync(path.join(mods, name), path.join(off, name));
-        fs.rmdirSync(mods);
-      }
+      if (!(await exists(mods)) && (await exists(off))) await fs.promises.rename(off, mods);
+      else if (await exists(off)) await moveAll(off, mods);
+    } else if (await exists(mods)) {
+      if (!(await exists(off))) await fs.promises.rename(mods, off);
+      else await moveAll(mods, off);
     }
-    return { enabled: fs.existsSync(mods), count: fs.existsSync(mods) ? fs.readdirSync(mods).length : 0 };
+    const active = await exists(mods);
+    return { enabled: active, count: active ? (await fs.promises.readdir(mods)).length : 0 };
   }
 
   getFabric(versionId, gameDir) {

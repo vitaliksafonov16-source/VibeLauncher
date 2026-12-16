@@ -4,21 +4,21 @@
 
 В GitHub Releases:
 
-- тег версии, например `v3.0.0`;
-- установщик `VibeLauncher-Beta-Test-3.0.0-Setup.exe`;
+- тег версии, например `v5.0.0`;
+- установщик `VibeLauncher-5.0.0-Setup.exe`;
 - файл `latest.json`.
 
 Пример `latest.json`:
 
 ```json
 {
-  "version": "3.0.0",
-  "channel": "beta",
-  "published_at": "2026-11-27T00:00:00Z",
-  "notes": "Темы, стекло, персонализация",
-  "url": "https://github.com/OWNER/REPO/releases/download/v3.0.0/VibeLauncher-Beta-Test-3.0.0-Setup.exe",
+  "version": "5.0.0",
+  "channel": "stable",
+  "published_at": "2026-12-13T00:00:00Z",
+  "notes": "VibeLauncher 5.0.0 Express — скорость, новый дизайн и музыка",
+  "url": "https://github.com/OWNER/REPO/releases/download/v5.0.0/VibeLauncher-5.0.0-Setup.exe",
   "sha256": "СХЕШ_УСТАНОВЩИКА",
-  "minimum_version": "2.0.0"
+  "minimum_version": "5.0.0"
 }
 ```
 
@@ -63,7 +63,7 @@ async function check(currentVersion) {
 
 При `newer === true`:
 
-- показать баннер в лаунчере: «Доступна версия 3.0.0»;
+- показать баннер в лаунчере: «Доступна версия 5.0.0»;
 - кнопки «Что нового», «Обновить», «Позже»;
 - не блокировать игру;
 - для критических обновлений добавить `mandatory`.
@@ -75,7 +75,7 @@ async function check(currentVersion) {
 3. Запустить установщик в режиме обновления:
 
 ```text
-VibeLauncher-Beta-Test-3.0.0-Setup.exe /S /D=C:\Users\...\AppData\Local\VibeLauncher
+VibeLauncher-5.0.0-Setup.exe /S /D=C:\Users\...\AppData\Local\VibeLauncher
 ```
 
 4. Setup находит установку, распаковывает файлы, **не трогает `data`**.

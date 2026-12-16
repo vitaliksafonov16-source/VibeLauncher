@@ -18,6 +18,15 @@ export class MusicPlayer {
     this.audio = new Audio();
     this.audio.preload = 'metadata';
     this.audio.volume = 0.7;
+    this.visualAudio = null;
+    this.visualContext = null;
+    this.visualAnalyser = null;
+    this.visualSource = null;
+    this.visualFrame = 0;
+    this.visualLast = 0;
+    this.visualSilent = 0;
+    this.visualSynthetic = false;
+    this.frequency = null;
     this.toggle = document.getElementById('playerToggle');
     this.title = document.getElementById('playerTitle');
     this.artist = document.getElementById('playerArtist');
@@ -41,11 +50,27 @@ export class MusicPlayer {
       this.duration.textContent = formatTime(this.audio.duration);
     });
     this.audio.addEventListener('timeupdate', () => {
-      if (!this.dragging) this.seek.value = String(Math.round((this.audio.currentTime / (this.audio.duration || 1)) * 1000));
+      if (!this.dragging) {
+        const percent = (this.audio.currentTime / (this.audio.duration || 1)) * 1000;
+        this.seek.value = String(Math.round(percent));
+        this.setFill(this.seek, percent / 10);
+      }
       this.current.textContent = formatTime(this.audio.currentTime);
+      this.syncVisualClock();
     });
-    this.audio.addEventListener('play', () => { this.toggle.textContent = '❚❚'; });
-    this.audio.addEventListener('pause', () => { this.toggle.textContent = '▶'; });
+    this.audio.addEventListener('play', () => {
+      this.toggle.textContent = '❚❚';
+      document.body.classList.add('music-playing');
+      this.startVisuals();
+    });
+    this.audio.addEventListener('pause', () => {
+      this.toggle.textContent = '▶';
+      // Switching to Yandex pauses the local element; the light show must keep
+      // running for the system track in that case.
+      if (this.mode === 'yandex') return;
+      document.body.classList.remove('music-playing');
+      this.stopVisuals();
+    });
     this.audio.addEventListener('ended', () => this.step(1));
     this.audio.addEventListener('error', () => {
       if (this.tracks.length) this.notify('Не удалось прочитать аудиофайл', 'warn');
@@ -61,9 +86,22 @@ export class MusicPlayer {
         return;
       }
       this.audio.currentTime = (Number(this.seek.value) / 1000) * (this.audio.duration || 0);
+      this.setFill(this.seek, Number(this.seek.value) / 10);
       this.dragging = false;
     });
-    this.volume.addEventListener('input', () => { this.audio.volume = Number(this.volume.value) / 100; });
+    this.volume.addEventListener('input', () => {
+      this.audio.volume = Number(this.volume.value) / 100;
+      this.setFill(this.volume, Number(this.volume.value));
+    });
+    this.setFill(this.volume, Number(this.volume.value));
+    this.setFill(this.seek, 0);
+    this.seek.addEventListener('input', () => this.setFill(this.seek, Number(this.seek.value) / 10));
+  }
+
+  setFill(input, percent) {
+    if (!input) return;
+    const value = Math.max(0, Math.min(100, Number(percent) || 0));
+    input.style.setProperty('--fill', value.toFixed(2));
   }
 
   async load() {
@@ -97,6 +135,7 @@ export class MusicPlayer {
     this.duration.textContent = '0:00';
     this.current.textContent = '0:00';
     this.seek.value = '0';
+    this.setFill(this.seek, 0);
   }
 
   select(index, autoplay = false) {
@@ -104,7 +143,145 @@ export class MusicPlayer {
     this.index = (index + this.tracks.length) % this.tracks.length;
     this.audio.src = this.tracks[this.index].url;
     this.applyMeta();
+    this.syncVisualSource();
     if (autoplay) this.playPause();
+  }
+
+  // A second, silent audio element feeds the analyser. The audible element is
+  // never routed through Web Audio, so a CORS/taint failure can't mute music.
+  ensureVisualSource() {
+    if (this.visualSource) return this.visualAnalyser;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      const context = new Ctx();
+      const clone = new Audio();
+      clone.preload = 'auto';
+      clone.src = this.audio.currentSrc || this.audio.src;
+      clone.currentTime = this.audio.currentTime || 0;
+      const source = context.createMediaElementSource(clone);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+      source.connect(analyser);
+      this.visualAudio = clone;
+      this.visualContext = context;
+      this.visualSource = source;
+      this.visualAnalyser = analyser;
+      this.frequency = new Uint8Array(analyser.frequencyBinCount);
+      context.resume?.().catch(() => {});
+      if (!this.audio.paused) clone.play().catch(() => {});
+      return analyser;
+    } catch {
+      this.teardownVisualSource();
+      return null;
+    }
+  }
+
+  teardownVisualSource() {
+    try { this.visualSource?.disconnect(); } catch {}
+    try { this.visualAnalyser?.disconnect(); } catch {}
+    try { this.visualAudio?.pause(); } catch {}
+    try { this.visualContext?.close(); } catch {}
+    this.visualSource = null;
+    this.visualAnalyser = null;
+    this.visualAudio = null;
+    this.visualContext = null;
+    this.frequency = null;
+  }
+
+  syncVisualSource() {
+    const clone = this.visualAudio;
+    if (!clone) return;
+    const url = this.audio.currentSrc || this.audio.src;
+    if (url && clone.src !== url) {
+      clone.src = url;
+      clone.currentTime = this.audio.currentTime || 0;
+      if (!this.audio.paused) clone.play().catch(() => {});
+    }
+  }
+
+  syncVisualClock() {
+    const clone = this.visualAudio;
+    if (!clone || this.visualSynthetic) return;
+    if (this.audio.paused) {
+      if (!clone.paused) clone.pause();
+      return;
+    }
+    if (Math.abs((clone.currentTime || 0) - (this.audio.currentTime || 0)) > 0.35) {
+      clone.currentTime = this.audio.currentTime || 0;
+    }
+    if (clone.paused) clone.play().catch(() => {});
+  }
+
+  startVisuals() {
+    if (this.visualFrame) return;
+    if (document.body.classList.contains('reduce-motion')) return;
+    if (this.mode === 'yandex') this.visualSynthetic = true;
+    else if (!this.visualSynthetic) this.ensureVisualSource();
+    const levels = { bass: 0, mid: 0, high: 0 };
+    const root = document.documentElement.style;
+    const tick = (time) => {
+      this.visualFrame = requestAnimationFrame(tick);
+      if (time - this.visualLast < 33) return;
+      this.visualLast = time;
+      const inYandex = this.mode === 'yandex';
+      const playing = inYandex
+        ? String(this.yandexInfo?.status || '').toLowerCase() === 'playing'
+        : !this.audio.paused;
+      if (!playing) return;
+      let bass = 0.16;
+      let mid = 0.12;
+      let high = 0.08;
+      if (this.visualAnalyser && !this.visualSynthetic) {
+        const data = this.frequency;
+        this.visualAnalyser.getByteFrequencyData(data);
+        const average = (from, to) => {
+          let sum = 0;
+          for (let i = from; i < to && i < data.length; i++) sum += data[i];
+          return sum / ((to - from) * 255);
+        };
+        bass = average(1, 7);
+        mid = average(7, 30);
+        high = average(30, 72);
+        if (bass + mid + high < 0.015) {
+          this.visualSilent += 1;
+          // Local files taint the media element on some Windows builds; the
+          // analyser then stays at zero forever. Fall back to a timed pulse.
+          if (this.visualSilent > 45) {
+            this.visualSynthetic = true;
+            try { this.visualAudio?.pause(); } catch {}
+          }
+        } else {
+          this.visualSilent = 0;
+        }
+      }
+      if (this.visualSynthetic || !this.visualAnalyser) {
+        const time2 = this.mode === 'yandex' || !this.audio.currentTime ? performance.now() / 1000 : this.audio.currentTime;
+        const beat = time2 * (118 / 60) * Math.PI * 2;
+        bass = 0.34 + 0.42 * Math.pow(0.5 + 0.5 * Math.sin(beat), 3);
+        mid = 0.28 + 0.34 * Math.abs(Math.sin(beat * 0.5 + 1.1));
+        high = 0.2 + 0.3 * Math.abs(Math.sin(beat * 1.8 + 0.4));
+      }
+      levels.bass += (bass - levels.bass) * 0.42;
+      levels.mid += (mid - levels.mid) * 0.36;
+      levels.high += (high - levels.high) * 0.32;
+      root.setProperty('--bass', levels.bass.toFixed(3));
+      root.setProperty('--mid', levels.mid.toFixed(3));
+      root.setProperty('--high', levels.high.toFixed(3));
+    };
+    this.visualFrame = requestAnimationFrame(tick);
+  }
+
+  stopVisuals() {
+    if (this.visualFrame) cancelAnimationFrame(this.visualFrame);
+    this.visualFrame = 0;
+    this.visualSilent = 0;
+    try { this.visualAudio?.pause(); } catch {}
+    const root = document.documentElement.style;
+    root.setProperty('--bass', '0');
+    root.setProperty('--mid', '0');
+    root.setProperty('--high', '0');
   }
 
   step(delta) {
@@ -139,16 +316,40 @@ export class MusicPlayer {
       this.notify('Запусти Яндекс Музыку — плеер подхватит системную медиасессию', 'warn');
       await call(vibe.music.openYandex()).catch(() => {});
     }
-    this.yandexTimer = setInterval(() => this.yandexTick(), 2000);
+    this.scheduleYandex();
+  }
+
+  scheduleYandex() {
+    if (this.yandexTimer) clearTimeout(this.yandexTimer);
+    if (this.mode !== 'yandex') return;
+    const delay = document.hidden ? 12000 : 3000;
+    this.yandexTimer = setTimeout(async () => {
+      this.yandexTimer = null;
+      if (this.mode !== 'yandex') return;
+      if (document.hidden) { this.scheduleYandex(); return; }
+      const info = await this.yandexTick();
+      if (info === null) this.yandexFailures = (this.yandexFailures || 0) + 1;
+      else this.yandexFailures = 0;
+      if (this.yandexFailures >= 4) {
+        this.notify('Системная медиасессия недоступна — опрос остановлен', 'warn');
+        this.stopYandex();
+        return;
+      }
+      this.scheduleYandex();
+    }, delay);
   }
 
   stopYandex() {
-    if (this.yandexTimer) clearInterval(this.yandexTimer);
+    if (this.yandexTimer) clearTimeout(this.yandexTimer);
     this.yandexTimer = null;
+    this.yandexFailures = 0;
     this.mode = 'local';
     this.yandexInfo = null;
+    this.visualSynthetic = false;
     document.getElementById('playerYandex').classList.remove('active');
     this.volume.disabled = false;
+    document.body.classList.remove('music-playing');
+    this.stopVisuals();
     this.applyMeta();
   }
 
@@ -173,15 +374,29 @@ export class MusicPlayer {
       this.current.textContent = '0:00';
       this.duration.textContent = '0:00';
       this.seek.value = '0';
+      this.setFill(this.seek, 0);
+      document.body.classList.remove('music-playing');
+      this.stopVisuals();
       return;
     }
     this.title.textContent = info.title || 'Яндекс Музыка';
     this.artist.textContent = info.artist || (info.source ? 'Системная медиасессия' : 'Яндекс Музыка');
     this.cover.textContent = 'Я';
-    this.toggle.textContent = String(info.status).toLowerCase() === 'playing' ? '❚❚' : '▶';
+    const playing = String(info.status).toLowerCase() === 'playing';
+    this.toggle.textContent = playing ? '❚❚' : '▶';
     this.current.textContent = formatTime(info.position);
     this.duration.textContent = formatTime(info.duration);
     this.seek.value = info.duration > 0 ? String(Math.min(1000, Math.round((info.position / info.duration) * 1000))) : '0';
+    this.setFill(this.seek, info.duration > 0 ? Math.min(100, (info.position / info.duration) * 100) : 0);
+    // The system media session can't be analysed, so the ambient light show
+    // runs on a synthetic beat while Yandex Music is playing.
+    if (playing && this.mode === 'yandex') {
+      document.body.classList.add('music-playing');
+      this.startVisuals();
+    } else {
+      document.body.classList.remove('music-playing');
+      this.stopVisuals();
+    }
   }
 
   async yandexAction(action, position = -1) {

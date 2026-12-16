@@ -37,19 +37,19 @@ jobs:
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
           $tag = $env:GITHUB_REF_NAME
-          $setup = "dist/setup/VibeLauncher-Beta-Test-$version-Setup.exe"
+          $setup = "dist/setup/VibeLauncher-$version-Setup.exe"
           if (!(Test-Path $setup)) { throw "Setup not found: $setup" }
           $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
           $name = Split-Path $setup -Leaf
           $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$name"
           @{
             version = $version
-            channel = "beta"
+            channel = "stable"
             published_at = (Get-Date).ToUniversalTime().ToString("o")
-            notes = "VibeLauncher Beta-Test $version"
+            notes = "VibeLauncher $version Express"
             url = $base
             sha256 = $sha
-            minimum_version = "3.0.0"
+            minimum_version = "5.0.0"
           } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 latest.json
           "SHA256 $sha  $name" | Set-Content -Encoding utf8 CHECKSUMS.txt
 
@@ -60,10 +60,10 @@ jobs:
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
           $tag = $env:GITHUB_REF_NAME
-          $setup = "dist/setup/VibeLauncher-Beta-Test-$version-Setup.exe"
+          $setup = "dist/setup/VibeLauncher-$version-Setup.exe"
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $setup latest.json CHECKSUMS.txt --clobber
           } else {
-            gh release create $tag $setup latest.json CHECKSUMS.txt --title "VibeLauncher Beta-Test $version" --notes "VibeLauncher Beta-Test $version"
+            gh release create $tag $setup latest.json CHECKSUMS.txt --title "VibeLauncher $version Express" --notes "VibeLauncher $version Express"
           }

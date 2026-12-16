@@ -120,6 +120,7 @@ export class SkinView {
       if (result.cancelled) return;
       this.skins.unshift(result.skin);
       this.render();
+      this.onSkinChanged?.();
       this.notify(`Скин «${result.skin.name}» добавлен.`, 'info');
     } catch (error) {
       this.notify(error.message, 'error');
@@ -161,6 +162,7 @@ export class SkinView {
       await call(vibe.skins.remove(skin.id));
       this.skins = this.skins.filter((entry) => entry.id !== skin.id);
       this.render();
+      this.onSkinChanged?.();
       this.notify(`Скин «${skin.name}» удалён.`, 'info');
     } catch (error) {
       this.notify(error.message, 'error');

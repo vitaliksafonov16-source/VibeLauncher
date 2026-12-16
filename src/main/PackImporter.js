@@ -20,15 +20,15 @@ class PackImporter {
     return target;
   }
 
-  saveEntry(entry, root, stripPrefix = '') {
+  async saveEntry(entry, root, stripPrefix = '') {
     let name = entry.entryName.replace(/\\/g, '/');
     if (stripPrefix && name.startsWith(stripPrefix)) name = name.slice(stripPrefix.length);
     if (!name || name.endsWith('/')) return false;
     const rootName = name.split('/')[0];
     if (!ALLOWED_ROOTS.has(rootName)) return false;
     const target = this.safeTarget(root, name);
-    ensureDir(path.dirname(target));
-    fs.writeFileSync(target, entry.getData());
+    await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    await fs.promises.writeFile(target, entry.getData());
     return true;
   }
 
@@ -50,7 +50,7 @@ class PackImporter {
     for (const prefix of ['overrides/', 'client-overrides/']) {
       for (const entry of zip.getEntries()) {
         if (entry.isDirectory || !entry.entryName.startsWith(prefix)) continue;
-        if (this.saveEntry(entry, root, prefix)) count++;
+        if (await this.saveEntry(entry, root, prefix)) count++;
       }
     }
     writeJsonAtomic(path.join(root, 'vibelauncher-pack.json'), {
@@ -63,7 +63,7 @@ class PackImporter {
     return { type: 'mrpack', files: count, name: index.name || meta.name || path.basename(meta.file) };
   }
 
-  importArchive(zip, file, root, meta) {
+  async importArchive(zip, file, root, meta) {
     const names = zip.getEntries().map((entry) => entry.entryName.replace(/\\/g, '/'));
     const manifestEntry = zip.getEntry('manifest.json');
     let manifest = null;
@@ -74,14 +74,16 @@ class PackImporter {
     const hasJavaFiles = names.some((name) => /^(mods|config|resourcepacks|shaderpacks|saves|defaultconfigs)\//i.test(name));
     let count = 0;
     if (hasJavaFiles) {
+      let processed = 0;
       for (const entry of zip.getEntries()) {
-        if (!entry.isDirectory && this.saveEntry(entry, root)) count++;
+        if (!entry.isDirectory && await this.saveEntry(entry, root)) count++;
+        if (++processed % 24 === 0) await new Promise((resolve) => setImmediate(resolve));
       }
     } else if (isBedrock || names.includes('pack.mcmeta') || names.some((name) => name.startsWith('assets/'))) {
       const dir = path.join(root, 'resourcepacks');
       ensureDir(dir);
       const base = String(manifest?.header?.name || path.basename(file, path.extname(file))).replace(/[\\/:*?"<>|]/g, '_');
-      fs.copyFileSync(file, path.join(dir, `${base}.zip`));
+      await fs.promises.copyFile(file, path.join(dir, `${base}.zip`));
       count = 1;
     } else {
       throw new Error('Неизвестный формат .mcpack: нет mods/config/resourcepacks и нет manifest.json.');
@@ -96,10 +98,10 @@ class PackImporter {
     return { type: isBedrock ? 'mcpack-bedrock' : 'mcpack', files: count, name: manifest?.header?.name || path.basename(file) };
   }
 
-  async importFile(file, { versionId, gameDir }) {
+  async importFile(file, { versionId, gameDir, instanceDir = null }) {
     if (!versionId) throw new Error('Сначала выберите установленную сборку.');
     if (!fs.existsSync(file)) throw new Error('Файл пакета не найден.');
-    const root = this.paths.instanceDir(versionId, gameDir);
+    const root = instanceDir || this.paths.instanceDir(versionId, gameDir);
     ensureDir(root);
     let zip;
     try { zip = new AdmZip(file); } catch { throw new Error('Это не ZIP-архив .mcpack/.mrpack.'); }

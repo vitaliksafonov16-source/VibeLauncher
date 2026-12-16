@@ -32,6 +32,7 @@ export class LauncherStore {
       selectSeq: 0,
     };
     this.onGameStarted = null;
+    this.emitScheduled = false;
   }
 
   get() { return this.state; }
@@ -41,7 +42,24 @@ export class LauncherStore {
     return () => this.listeners.delete(listener);
   }
 
+  // Batch state notifications into one animation frame. Install/launch progress
+  // can arrive dozens of times per second; rendering every event rebuilt whole
+  // lists and made tab switches feel slow.
   emit() {
+    if (this.emitScheduled) return;
+    this.emitScheduled = true;
+    const flush = () => {
+      this.emitScheduled = false;
+      for (const listener of [...this.listeners]) {
+        try { listener(this.state); } catch (error) { console.error(error); }
+      }
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(flush);
+    else setTimeout(flush, 16);
+  }
+
+  emitNow() {
+    this.emitScheduled = false;
     for (const listener of [...this.listeners]) {
       try { listener(this.state); } catch (error) { console.error(error); }
     }
@@ -213,37 +231,44 @@ export class LauncherStore {
     }
   }
 
+  setProgress(progress) {
+    const current = this.state.progress || {};
+    if (current.stage === progress.stage
+      && current.message === progress.message
+      && current.percent === progress.percent
+      && current.bytesLabel === progress.bytesLabel) return;
+    this.state.progress = progress;
+    this.emit();
+  }
+
   onInstallProgress(data) {
     if (data.versionId !== this.state.selectedId) return;
-    this.state.progress = {
+    this.setProgress({
       stage: data.stage,
       message: data.message || 'Установка…',
       percent: data.percent || 0,
       bytesLabel: data.bytesLabel || '',
-    };
-    this.emit();
+    });
   }
 
   onJavaProgress(data) {
     if (!this.state.busy) return;
-    this.state.progress = {
+    this.setProgress({
       stage: 'java',
       message: data.message || 'Подготовка Java…',
       percent: data.percent || 0,
       bytesLabel: data.bytesLabel || '',
-    };
-    this.emit();
+    });
   }
 
   onLaunchProgress(data) {
     if (data.versionId && data.versionId !== this.state.selectedId) return;
-    this.state.progress = {
+    this.setProgress({
       stage: data.stage,
       message: data.message || 'Запуск…',
       percent: data.percent || 0,
       bytesLabel: data.bytesLabel || '',
-    };
-    this.emit();
+    });
   }
 
   onLaunchLog(data) {

@@ -4,9 +4,49 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { ensureDir, formatBytes } = require('./Util');
-const { extractZip } = require('./Archive');
+const { extractZipAsync } = require('./Archive');
 
 const JAVA_EXE = 'java.exe';
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isLockError(error) {
+  return Boolean(error) && ['EPERM', 'EACCES', 'EBUSY', 'EEXIST', 'ENOTEMPTY'].includes(error.code);
+}
+
+// Moving a freshly extracted runtime is the most fragile step on Windows:
+// OneDrive, Defender and the indexer briefly lock directories, so a plain
+// rename() throws EPERM. Retry it and fall back to a recursive copy.
+async function moveDirectory(source, target) {
+  try { fs.rmSync(target, { recursive: true, force: true }); } catch {}
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      fs.renameSync(source, target);
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      if (!isLockError(error)) break;
+      await delay(150 * (attempt + 1));
+    }
+  }
+  if (lastError) {
+    try {
+      fs.cpSync(source, target, { recursive: true, force: true });
+      fs.rmSync(source, { recursive: true, force: true });
+      lastError = null;
+    } catch (copyError) {
+      lastError = copyError;
+    }
+  }
+  if (lastError) throw lastError;
+  if (!fs.existsSync(path.join(target, 'bin', JAVA_EXE))) {
+    throw new Error('Распакованная Java не содержит bin/java.exe.');
+  }
+}
 
 function probeJava(javaPath) {
   return new Promise((resolve, reject) => {
@@ -64,6 +104,8 @@ class JavaManager {
     this.http = http;
     this.onProgress = onProgress;
     this.cache = new Map();
+    this.detectCache = null;
+    this.detectAt = 0;
   }
 
   async probe(javaPath, { cache = true } = {}) {
@@ -75,6 +117,7 @@ class JavaManager {
   }
 
   async detect({ includeCommon = true } = {}) {
+    if (this.detectCache && Date.now() - this.detectAt < 30000) return this.detectCache.slice();
     const candidates = [];
     const add = (value) => {
       if (!value) return;
@@ -128,16 +171,22 @@ class JavaManager {
     }
 
     const result = [];
-    for (const candidate of candidates) {
-      if (!fs.existsSync(candidate)) continue;
+    // Probe runtimes concurrently instead of spawning `java -version` one by
+    // one; sequential probing is what made "Play" feel slow on machines with
+    // several JDKs installed.
+    const probed = await Promise.all(candidates.map(async (candidate) => {
+      if (!fs.existsSync(candidate)) return null;
       try {
-        const info = await this.probe(candidate);
-        result.push(info);
+        return await this.probe(candidate);
       } catch (error) {
         this.logger.debug('java', `Skipping ${candidate}: ${error.message}`);
+        return null;
       }
-    }
+    }));
+    for (const info of probed) if (info) result.push(info);
     result.sort((a, b) => a.major - b.major || a.path.localeCompare(b.path));
+    this.detectCache = result;
+    this.detectAt = Date.now();
     this.logger.info('java', `Detected ${result.length} Java runtime(s): ${result.map((item) => `${item.major} (${item.path})`).join(', ') || 'none'}`);
     return result;
   }
@@ -194,6 +243,17 @@ class JavaManager {
     if (fs.existsSync(existing)) {
       try { return await this.probe(existing, { cache: false }); } catch {}
     }
+    if (fs.existsSync(target)) {
+      try { fs.rmSync(target, { recursive: true, force: true }); } catch {}
+    }
+    // Leftovers from an interrupted extraction only get in the way.
+    try {
+      for (const entry of fs.readdirSync(this.paths.runtimesDir)) {
+        if (/^\.extract-\d+-/.test(entry)) {
+          try { fs.rmSync(path.join(this.paths.runtimesDir, entry), { recursive: true, force: true }); } catch {}
+        }
+      }
+    } catch {}
     const api = `https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse`;
     const assets = await this.http.withRetry(`Adoptium JRE ${major}`, () => this.http.fetchJson(api, { timeoutMs: 30000 }), { retries: 2 });
     const pkg = Array.isArray(assets) && assets[0]?.binary?.package;
@@ -228,14 +288,15 @@ class JavaManager {
     ensureDir(temp);
     try {
       this.onProgress?.({ stage: 'java', message: `Распаковка Java ${major}`, percent: 95, bytesLabel: '' });
-      extractZip(zipFile, temp);
+      await extractZipAsync(zipFile, temp);
       const javaExe = findJavaIn(temp, 4);
       if (!javaExe) throw new Error('В архиве Java не найден bin/java.exe.');
       let runtimeRoot = path.dirname(path.dirname(javaExe));
-      if (fs.existsSync(target)) fs.rmSync(target, { recursive: true, force: true });
-      fs.renameSync(runtimeRoot, target);
+      await moveDirectory(runtimeRoot, target);
       const finalExe = path.join(target, 'bin', JAVA_EXE);
       const info = await this.probe(finalExe, { cache: false });
+      this.detectCache = null;
+      this.detectAt = 0;
       this.logger.info('java', `Installed Temurin JRE ${info.major} at ${target}`);
       this.onProgress?.({ stage: 'java', message: `Java ${major} готова`, percent: 100, bytesLabel: '' });
       return info;
@@ -246,4 +307,4 @@ class JavaManager {
   }
 }
 
-module.exports = { JavaManager, probeJava, findJavaIn };
+module.exports = { JavaManager, probeJava, findJavaIn, moveDirectory };

@@ -96,7 +96,13 @@ class HttpClient {
         let valid = stat.isFile();
         if (valid && Number(size)) valid = stat.size === Number(size);
         if (valid && sha1) {
-          const actual = crypto.createHash('sha1').update(fs.readFileSync(dest)).digest('hex');
+          const actual = await new Promise((resolve, reject) => {
+            const hash = crypto.createHash('sha1');
+            const stream = fs.createReadStream(dest);
+            stream.on('error', reject);
+            stream.on('data', (chunk) => hash.update(chunk));
+            stream.on('end', () => resolve(hash.digest('hex')));
+          });
           valid = actual.toLowerCase() === String(sha1).toLowerCase();
         }
         if (valid) return { sha1: sha1 || null, size: stat.size, cached: true };

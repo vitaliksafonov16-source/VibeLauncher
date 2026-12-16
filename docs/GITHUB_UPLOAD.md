@@ -10,7 +10,7 @@
    C:\Users\USERR\OneDrive\Документы\deepseek-harness\default-workspace\VibeLauncher
    ```
 5. GitHub Desktop скажет, что это не репозиторий — нажми **Create repository**.
-6. В поле Summary напиши `VibeLauncher 3.0.0`, нажми **Commit to main**.
+6. В поле Summary напиши `VibeLauncher 5.0.0`, нажми **Commit to main**.
 7. Нажми **Publish repository**.
 8. Выбери **Public** и сними галочку с `Keep this code private`.
 9. Готово: код на GitHub.
@@ -45,16 +45,16 @@
 Установщик **не коммитится в обычный Git**:
 
 ```text
-dist\setup\VibeLauncher-Beta-Test-3.0.0-Setup.exe
+dist\setup\VibeLauncher-5.0.0-Setup.exe
 ```
 
 Он весит 158 МБ, GitHub не примет его как обычный файл. Его нужно загрузить в **Releases**:
 
 ```text
 Releases → Draft a new release
-Tag: v3.0.0
-Title: VibeLauncher Beta 3.0.0
-Attach: VibeLauncher-Beta-Test-3.0.0-Setup.exe
+Tag: v5.0.0
+Title: VibeLauncher 5.0.0 Express
+Attach: VibeLauncher-5.0.0-Setup.exe
 Publish release
 ```
 
@@ -70,8 +70,8 @@ Publish release
 
 1. Создай тег:
    ```powershell
-   git tag v3.0.0
-   git push origin v3.0.0
+   git tag v5.0.0
+   git push origin v5.0.0
    ```
 2. GitHub Actions сам:
    - установит зависимости;

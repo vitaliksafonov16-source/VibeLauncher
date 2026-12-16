@@ -11,7 +11,7 @@ const {
   nativeCategory,
   normalLibraryDownload,
 } = require('./MinecraftRules');
-const { extractZip } = require('./Archive');
+const { extractZipAsync } = require('./Archive');
 const { RESOURCES_BASE } = require('../shared/constants');
 
 class InstallError extends Error {
@@ -188,9 +188,9 @@ class InstallManager {
       fs.rmSync(nativesDir, { recursive: true, force: true });
       ensureDir(nativesDir);
       for (const native of plan.natives) {
-        extractZip(native.dest, nativesDir, { exclude: native.exclude || ['META-INF/'], flatten: true });
+        await extractZipAsync(native.dest, nativesDir, { exclude: native.exclude || ['META-INF/'], flatten: true });
         if (native.category) {
-          extractZip(native.dest, path.join(nativesDir, native.category), { exclude: native.exclude || ['META-INF/'], flatten: true });
+          await extractZipAsync(native.dest, path.join(nativesDir, native.category), { exclude: native.exclude || ['META-INF/'], flatten: true });
         }
       }
       const nativeFiles = fs.readdirSync(nativesDir).filter((name) => !name.startsWith('.'));
@@ -262,17 +262,21 @@ class InstallManager {
     ensureDir(target);
     const objectsDir = this.paths.assetObjectsDir(gameDir);
     let copied = 0;
+    let checked = 0;
     for (const [name, object] of Object.entries(index.objects || {})) {
       if (!object?.hash) continue;
       const source = path.join(objectsDir, object.hash.slice(0, 2), object.hash);
       const dest = safeJoin(target, name);
       try {
-        const stat = fs.statSync(dest);
+        const stat = await fs.promises.stat(dest);
         if (!object.size || stat.size === object.size) continue;
       } catch {}
-      ensureDir(path.dirname(dest));
-      fs.copyFileSync(source, dest);
+      await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+      await fs.promises.copyFile(source, dest);
       copied++;
+      // Legacy resource indexes contain thousands of entries; yielding keeps
+      // the installer window responsive while files stream to disk.
+      if ((++checked & 31) === 0) await new Promise((resolve) => setImmediate(resolve));
     }
     if (copied > 0) this.logger.info('install', `Materialized ${copied} virtual assets into ${target}`);
     return target;

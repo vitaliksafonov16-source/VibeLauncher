@@ -22,12 +22,11 @@
 - It only styles vanilla GUI buttons/menu background; it is not a full custom client GUI.
 
 
-## Millida Launcher music
+## VibeLauncher 5.0 music
 
-- Files: `resources/music/01-starlight-city.mp3`, `resources/music/02-chibi-ninja.mp3`
-- Source: https://github.com/millida/launcher/tree/main/media/music
-- License: repository is GPL-3.0; tracks are included unmodified with attribution.
-- If GPL assets are not desired, remove `resources/music`; the player keeps working with user-imported files.
+- Files: `resources/music/01-menu-of-tomorrow.mp3`, `resources/music/02-nostalgic-digital-exploration.mp3`, `resources/music/03-interface-pulse.mp3`.
+- Supplied by the project owner for the 5.0.0 «Express» build; the previous Millida tracks were removed.
+- The player also works with any user-imported local audio files; deleting `resources/music` disables only the bundled set.
 
 ## Minecraft
 

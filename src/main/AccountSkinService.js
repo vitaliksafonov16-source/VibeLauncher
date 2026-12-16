@@ -78,17 +78,40 @@ class AccountSkinService {
     };
   }
 
+  listAppliedSkins(gameDir) {
+    const instances = this.paths.instancesDir(gameDir);
+    if (!fs.existsSync(instances)) return [];
+    const entries = [];
+    for (const versionId of fs.readdirSync(instances)) {
+      try {
+        const marker = this.skinMod?.getStatus(versionId, gameDir);
+        if (!marker?.skinId) continue;
+        const stamp = fs.statSync(this.skinMod.markerFile(versionId, gameDir)).mtimeMs;
+        entries.push({ skinId: marker.skinId, at: stamp });
+      } catch {}
+    }
+    return entries.sort((a, b) => b.at - a.at);
+  }
+
   async getAccountSkin({ user, versionId, gameDir }) {
     if (!user) return null;
     try {
       if (user.provider === 'elyby') return await this.getElySkin(user);
       if (user.provider === 'microsoft') return await this.getMicrosoftSkin(user);
       if (user.provider === 'vibelauncher' || user.provider === 'local') {
+        const library = this.skins?.list?.() || [];
+        const byId = new Map(library.map((skin) => [skin.id, skin]));
+        // 1. Skin applied to the selected build.
         const marker = this.skinMod?.getStatus(versionId, gameDir);
-        if (marker?.skinId) {
-          const skin = this.skins.list().find((entry) => entry.id === marker.skinId);
-          if (skin) return skin;
+        if (marker?.skinId && byId.has(marker.skinId)) return byId.get(marker.skinId);
+        // 2. The selected build may be a fresh install or a modpack without its
+        //    own skin marker. Keep showing the user's skin from the instance
+        //    where it was applied last instead of dropping to the placeholder.
+        for (const entry of this.listAppliedSkins(gameDir)) {
+          if (byId.has(entry.skinId)) return byId.get(entry.skinId);
         }
+        // 3. Nothing applied yet: preview the newest imported skin.
+        if (library.length) return library[0];
       }
     } catch (error) {
       this.logger?.warn('skins', `Could not load account skin: ${error.message}`);

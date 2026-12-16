@@ -9,6 +9,11 @@ const { ensureDir } = require('./Util');
 const execFileAsync = promisify(execFile);
 
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.ogg', '.wav', '.flac', '.m4a', '.aac']);
+const BUILTIN_TITLES = {
+  '01-menu-of-tomorrow.mp3': 'Menu of Tomorrow',
+  '02-nostalgic-digital-exploration.mp3': 'Nostalgic Digital Exploration',
+  '03-interface-pulse.mp3': 'Interface Pulse',
+};
 
 class MusicLibrary {
   constructor({ paths, logger, appRoot }) {
@@ -53,11 +58,12 @@ class MusicLibrary {
         const stat = fs.statSync(file);
         if (!stat.isFile()) continue;
         const dot = name.lastIndexOf('.');
-        const title = (dot > 0 ? name.slice(0, dot) : name).replace(/^\d+[-_. ]*/, '').replace(/[-_]+/g, ' ');
+        const title = BUILTIN_TITLES[name.toLowerCase()]
+          || (dot > 0 ? name.slice(0, dot) : name).replace(/^\d+[-_. ]*/, '').replace(/[-_]+/g, ' ');
         tracks.push({
           id: name,
           title,
-          artist: /starlight|chibi/i.test(name) ? 'Millida' : 'Локальная музыка',
+          artist: BUILTIN_TITLES[name.toLowerCase()] ? 'VibeLauncher' : 'Локальная музыка',
           url: pathToFileURL(file).href,
           size: stat.size,
         });

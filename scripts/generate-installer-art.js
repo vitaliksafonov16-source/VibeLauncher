@@ -86,6 +86,7 @@ const glyphs = {
   T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
   U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
   V: ['10001', '10001', '10001', '01010', '01010', '00100', '00100'],
+  X: ['10001', '10001', '01010', '00100', '01010', '10001', '10001'],
   Y: ['10001', '10001', '01010', '00100', '00100', '00100', '00100'],
   Z: ['11111', '00001', '00010', '00100', '01000', '10000', '11111'],
   '0': ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
@@ -142,8 +143,14 @@ rect(48, 96, 68, 68, [141, 216, 122]);
 polygon([[57, 95], [80, 95], [90, 119], [101, 95], [125, 95], [90, 136], [78, 136]], [17, 38, 29]);
 rect(59, 143, 62, 10, [17, 38, 29]);
 
+const horizon = [
+  [0, 280], [26, 246], [56, 280], [82, 233], [98, 280], [132, 225], [164, 285], [164, 314], [0, 314],
+];
+polygon(horizon, [44, 71, 43]);
+polygon([[0, 300], [20, 278], [35, 290], [70, 272], [92, 299], [126, 264], [164, 302], [164, 314], [0, 314]], [61, 97, 59]);
+
 pixelText('VIBE', 47, 190, 2, palette.text);
-pixelText('BETA-TEST 2.0.0', 44, 216, 1, palette.neon);
+pixelText('EXPRESS 5.0.0', 44, 216, 1, palette.neon);
 line(18, 240, 128, 1, [82, 101, 72]);
 pixelText('JAVA', 34, 255, 1, palette.textSoft);
 pixelText('EDITION', 85, 255, 1, palette.textSoft);
@@ -162,11 +169,18 @@ for (let i = 0; i < 8; i++) {
 rect(0, 288, width, 26, [18, 26, 19]);
 rect(0, 312, width, 2, [19, 35, 24]);
 
-const horizon = [
-  [0, 280], [26, 246], [56, 280], [82, 233], [98, 280], [132, 225], [164, 285], [164, 314], [0, 314],
-];
-polygon(horizon, [44, 71, 43]);
-polygon([[0, 300], [20, 278], [35, 290], [70, 272], [92, 299], [126, 264], [164, 302], [164, 314], [0, 314]], [61, 97, 59]);
+// Re-map the legacy green pixel scene into the 5.0 violet palette. Every pixel
+// is mapped by luminance onto the Express purple ramp, so the artwork keeps its
+// pixel structure while the whole install matches the new launcher theme.
+for (let i = 0; i < pixels.length; i += 3) {
+  const blue = pixels[i];
+  const green = pixels[i + 1];
+  const red = pixels[i + 2];
+  const t = Math.pow((0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255, 1.15);
+  pixels[i] = Math.round(22 + t * (254 - 22));
+  pixels[i + 1] = Math.round(7 + t * (180 - 7));
+  pixels[i + 2] = Math.round(11 + t * (216 - 11));
+}
 
 const rowBytes = Math.ceil((width * 3) / 4) * 4;
 const pixelData = Buffer.alloc(rowBytes * height);

@@ -76,7 +76,7 @@ export class Onboarding {
     for (const [id, theme] of Object.entries(THEMES)) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = `theme-card${(this.settings.theme || 'forest') === id ? ' active' : ''}`;
+      button.className = `theme-card${(this.settings.theme || 'vibe') === id ? ' active' : ''}`;
       const swatch = document.createElement('span');
       swatch.className = 'theme-swatch';
       swatch.style.setProperty('--swatch-a', theme.accent);
@@ -109,7 +109,7 @@ export class Onboarding {
 
   async finish() {
     clearTimeout(this.timer);
-    const patch = { onboardingDone: true, theme: this.settings.theme || 'forest', accent: this.settings.accent || '' };
+    const patch = { onboardingDone: true, theme: this.settings.theme || 'vibe', accent: this.settings.accent || '' };
     try { await this.onFinish?.(patch); } catch {}
     this.root?.classList.add('hidden');
   }

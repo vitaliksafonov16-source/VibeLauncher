@@ -67,6 +67,25 @@ const executableResources = NtExecutableResource.from(portableExecutable);
 const versionInfo = Resource.VersionInfo.fromEntries(executableResources.entries)[0];
 const languages = versionInfo?.getAllLanguagesForStringValues() || [];
 const iconLanguage = languages[0]?.lang || 0x0409;
+// Without this the copied electron.exe keeps reporting itself as "Electron"
+// in Properties -> Details (FileDescription, ProductName, versions...).
+if (versionInfo) {
+  const language = languages[0] || { lang: 0x0409, codepage: 1200 };
+  const [major = 0, minor = 0, patch = 0] = APP_VERSION.split('.').map(Number);
+  versionInfo.setStringValues(language, {
+    CompanyName: 'VibeLauncher',
+    FileDescription: `VibeLauncher ${APP_VERSION} Express`,
+    FileVersion: `${APP_VERSION}.0`,
+    InternalName: 'VibeLauncher',
+    LegalCopyright: 'MIT License',
+    OriginalFilename: 'VibeLauncher.exe',
+    ProductName: 'VibeLauncher',
+    ProductVersion: `${APP_VERSION}.0`,
+  });
+  versionInfo.setFileVersion(major, minor, patch, 0, language.lang);
+  versionInfo.setProductVersion(major, minor, patch, 0, language.lang);
+  versionInfo.outputToResourceEntries(executableResources.entries);
+}
 const iconFile = Data.IconFile.from(fs.readFileSync(path.join(root, 'build', 'icon.ico')));
 Resource.IconGroupEntry.replaceIconsForResource(
   executableResources.entries,
@@ -79,10 +98,26 @@ fs.writeFileSync(appExe, Buffer.from(portableExecutable.generate()));
 try { fs.rmSync(electronExe, { force: true }); } catch {}
 
 fs.mkdirSync(appDir, { recursive: true });
+// `resources/app` and `resources/default_app.asar` are Electron build leftovers
+// from older portable builds. Copying the whole resources folder recursively
+// would nest a previous build inside the new one and double the package size.
+const skippedResources = new Set([
+  path.join(root, 'resources', 'app'),
+  path.join(root, 'resources', 'default_app.asar'),
+]);
 for (const name of ['main.js', 'preload.js', 'src', 'resources', 'ui', 'build', 'docs', 'README.md', 'CHANGELOG.md', 'THIRD-PARTY.md', 'LICENSE']) {
   const source = path.join(root, name);
   if (!fs.existsSync(source)) continue;
-  fs.cpSync(source, path.join(appDir, name), { recursive: true });
+  const destination = path.join(appDir, name);
+  if (name === 'resources') {
+    fs.cpSync(source, destination, {
+      recursive: true,
+      filter: (entry) => !skippedResources.has(entry)
+        && !entry.startsWith(path.join(root, 'resources', 'app') + path.sep),
+    });
+    continue;
+  }
+  fs.cpSync(source, destination, { recursive: true });
 }
 
 const appPackage = {
@@ -132,8 +167,8 @@ fs.writeFileSync(path.join(appDir, 'build-info.json'), JSON.stringify({
   name: 'VibeLauncher',
   version: APP_VERSION,
   build: APP_BUILD,
-  channel: 'Beta-Test',
-  release: '2.0.0',
+  channel: 'stable',
+  release: APP_VERSION,
   packagedAt: new Date().toISOString(),
   electron: JSON.parse(fs.readFileSync(path.join(root, 'node_modules', 'electron', 'package.json'), 'utf8')).version,
 }, null, 2), 'utf8');
@@ -142,7 +177,7 @@ fs.writeFileSync(path.join(buildTarget, 'VibeLauncher-launcher.cmd'), '@echo off
 fs.writeFileSync(path.join(buildTarget, 'VibeLauncher.portable'), 'User data is stored beside this executable.\r\n', 'utf8');
 
 fs.writeFileSync(path.join(buildTarget, 'README_FIRST.txt'), [
-  'VibeLauncher Beta-Test (2.0.0)',
+  `VibeLauncher ${APP_VERSION} Express`,
   '',
   'Запуск: VibeLauncher.exe',
   'Если exe не запускается на вашем профиле Windows, используйте VibeLauncher-launcher.cmd (запускает с --no-sandbox --disable-gpu).',

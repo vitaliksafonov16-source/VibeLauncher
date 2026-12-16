@@ -106,6 +106,11 @@ contextBridge.exposeInMainWorld('vibe', {
     maximize: () => invoke('window:maximize'),
     close: () => invoke('window:close'),
     state: () => invoke('window:state'),
+    setGlass: (data) => invoke('window:set-glass', data),
+  },
+  packs: {
+    list: () => invoke('packs:list'),
+    open: (data) => invoke('packs:open', data),
   },
   content: {
     scan: (data) => invoke('content:scan', data),

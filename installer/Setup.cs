@@ -19,24 +19,31 @@ using WinForms = System.Windows.Forms;
 using IOPath = System.IO.Path;
 using WPath = System.Windows.Shapes.Path;
 
+[assembly: AssemblyTitle("VibeLauncher Setup")]
+[assembly: AssemblyProduct("VibeLauncher")]
+[assembly: AssemblyDescription("VibeLauncher 5.0.0 Express Setup")]
+[assembly: AssemblyCompany("VibeLauncher")]
+[assembly: AssemblyFileVersion("5.0.0.0")]
+[assembly: AssemblyVersion("5.0.0.0")]
+
 namespace VibeLauncherSetup
 {
     public sealed class SetupWindow : Window
     {
-        private static readonly Brush Bg = B("#11140F");
-        private static readonly Brush Accent = B("#94CA62");
-        private static readonly Brush Accent2 = B("#C9ED87");
-        private static readonly Brush Text = B("#F2F4E7");
-        private static readonly Brush Muted = B("#BAC4AB");
-        private static readonly Brush Dim = B("#747D6A");
-        private static readonly Brush Panel = B("#30352A");
-        private static readonly Brush PanelDark = B("#0D100B");
-        private static readonly Brush Stone = B("#454C3C");
-        private static readonly Brush Line = B("#657057");
+        private static readonly Brush Bg = B("#0B0716");
+        private static readonly Brush Accent = B("#A855F7");
+        private static readonly Brush Accent2 = B("#D8B4FE");
+        private static readonly Brush Text = B("#F3EEFF");
+        private static readonly Brush Muted = B("#C3B8DC");
+        private static readonly Brush Dim = B("#857AA0");
+        private static readonly Brush Panel = B("#2A2140");
+        private static readonly Brush PanelDark = B("#07040E");
+        private static readonly Brush Stone = B("#3A2F52");
+        private static readonly Brush Line = B("#5B4B7A");
         private static readonly Brush Red = B("#EC3D35");
         private static readonly Brush RedLight = B("#FFAAA0");
-        private static readonly Brush HeartEmpty = B("#4A443C");
-        private static readonly Brush HeartEmptyLight = B("#706658");
+        private static readonly Brush HeartEmpty = B("#4A4159");
+        private static readonly Brush HeartEmptyLight = B("#6F6288");
 
         private readonly string defaultDir = IOPath.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VibeLauncher");
@@ -76,7 +83,7 @@ namespace VibeLauncherSetup
         public SetupWindow()
         {
             installDir = defaultDir;
-            Title = "VibeLauncher Setup — Beta-Test 3.0.0";
+            Title = "VibeLauncher Setup — 5.0.0 Express";
             Width = 1280;
             Height = 800;
             MinWidth = 1280;
@@ -177,7 +184,7 @@ namespace VibeLauncherSetup
                 VerticalAlignment = VerticalAlignment.Top
             };
             content.Children.Add(background);
-            var shade = new Rectangle { Width = 1280, Height = 728, Fill = B("#10190D"), Opacity = 0.68 };
+            var shade = new Rectangle { Width = 1280, Height = 728, Fill = B("#0B0716"), Opacity = 0.68 };
             content.Children.Add(shade);
             var canvas = new Canvas { Width = 1280, Height = 728 };
             content.Children.Add(canvas);
@@ -211,14 +218,14 @@ namespace VibeLauncherSetup
 
         private FrameworkElement BuildTitlebar()
         {
-            var bar = new Border { Height = 40, Background = B("#11140F"), BorderBrush = B("#83B94D"), BorderThickness = new Thickness(0, 2, 0, 0) };
+            var bar = new Border { Height = 40, Background = B("#0B0716"), BorderBrush = B("#A855F7"), BorderThickness = new Thickness(0, 2, 0, 0) };
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var brand = new Canvas { Width = 330, Height = 38 };
             var mark = Img("icon.png", 22, 22); Canvas.SetLeft(mark, 18); Canvas.SetTop(mark, 8); brand.Children.Add(mark);
-            var name = T("VibeLauncher", 13, B("#C4C9BA")); Canvas.SetLeft(name, 44); Canvas.SetTop(name, 12); brand.Children.Add(name);
-            var edition = T("JAVA EDITION", 10, B("#747D6A"), null, "Consolas"); Canvas.SetLeft(edition, 171); Canvas.SetTop(edition, 14); brand.Children.Add(edition);
+            var name = T("VibeLauncher", 13, B("#E4D9FF")); Canvas.SetLeft(name, 44); Canvas.SetTop(name, 12); brand.Children.Add(name);
+            var edition = T("EXPRESS 5.0.0", 10, B("#857AA0"), null, "Consolas"); Canvas.SetLeft(edition, 171); Canvas.SetTop(edition, 14); brand.Children.Add(edition);
             grid.Children.Add(brand);
             var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             controls.Children.Add(WinButton("—", false, () => WindowState = WindowState.Minimized));
@@ -233,21 +240,21 @@ namespace VibeLauncherSetup
 
         private Button WinButton(string text, bool close, Action action)
         {
-            var b = new Button { Content = text, Width = 42, Height = 34, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = B("#8E9786"), FontSize = 18, Cursor = Cursors.Hand, FontFamily = new FontFamily("Segoe UI") };
+            var b = new Button { Content = text, Width = 42, Height = 34, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = B("#A79BBF"), FontSize = 18, Cursor = Cursors.Hand, FontFamily = new FontFamily("Segoe UI") };
             b.Click += (s, e) => action();
-            b.MouseEnter += (s, e) => b.Background = close ? B("#4a1f1f") : B("#182016");
+            b.MouseEnter += (s, e) => b.Background = close ? B("#4a1f1f") : B("#1C1430");
             b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
             return b;
         }
 
         private FrameworkElement BuildStatusbar()
         {
-            var bar = new Border { Height = 32, Background = B("#11140F"), BorderBrush = B("#20241B"), BorderThickness = new Thickness(0, 1, 0, 0) };
-            var dot = new Ellipse { Width = 8, Height = 8, Fill = B("#83B94D"), Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            var text = T("Все системы в порядке", 11, B("#9FBA81"));
+            var bar = new Border { Height = 32, Background = B("#0B0716"), BorderBrush = B("#2A2140"), BorderThickness = new Thickness(0, 1, 0, 0) };
+            var dot = new Ellipse { Width = 8, Height = 8, Fill = B("#A855F7"), Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var text = T("Все системы в порядке", 11, B("#C4B5FD"));
             text.Margin = new Thickness(11, 0, 0, 0);
             text.VerticalAlignment = VerticalAlignment.Center;
-            var version = T("beta-test (3.0.0)", 11, B("#8B9381"));
+            var version = T("5.0.0 express", 11, B("#C084FC"));
             version.HorizontalAlignment = HorizontalAlignment.Right;
             version.VerticalAlignment = VerticalAlignment.Center;
             version.Margin = new Thickness(0, 0, 18, 0);
@@ -266,7 +273,7 @@ namespace VibeLauncherSetup
 
             var logo = new Border
             {
-                Width = 100, Height = 100, Background = B("#182314"), BorderBrush = B("#4f6738"), BorderThickness = new Thickness(1),
+                Width = 100, Height = 100, Background = B("#221735"), BorderBrush = B("#6D28D9"), BorderThickness = new Thickness(1),
                 Child = Img("icon.png", 96, 96)
             };
             Canvas.SetLeft(logo, 56); Canvas.SetTop(logo, 105); canvas.Children.Add(logo);
@@ -279,8 +286,8 @@ namespace VibeLauncherSetup
             var sub = T("Уютный лаунчер для больших приключений.", 15, Text);
             Canvas.SetLeft(sub, 56); Canvas.SetTop(sub, 356); canvas.Children.Add(sub);
 
-            var chip = new Border { Width = 250, Height = 36, Background = B("#0D100B"), BorderBrush = B("#20241B"), BorderThickness = new Thickness(1) };
-            var inner = new Border { Margin = new Thickness(2), Background = B("#293222"), BorderBrush = B("#657057"), BorderThickness = new Thickness(1, 1, 0, 0), Child = T("beta-test  (3.0.0)", 12, Accent2, null, "Consolas") };
+            var chip = new Border { Width = 250, Height = 36, Background = B("#07040E"), BorderBrush = B("#2A2140"), BorderThickness = new Thickness(1) };
+            var inner = new Border { Margin = new Thickness(2), Background = B("#241A3D"), BorderBrush = B("#5B4B7A"), BorderThickness = new Thickness(1, 1, 0, 0), Child = T("5.0.0  express", 12, Accent2, null, "Consolas") };
             ((TextBlock)inner.Child).Margin = new Thickness(14, 0, 0, 0);
             ((TextBlock)inner.Child).VerticalAlignment = VerticalAlignment.Center;
             chip.Child = inner;
@@ -298,18 +305,18 @@ namespace VibeLauncherSetup
         {
             badge = new Border
             {
-                Width = 26, Height = 22, Background = B("#0D100B"), BorderThickness = new Thickness(0),
-                Child = T(number, 12, active ? Accent2 : B("#BAC4AB"), null, "Consolas")
+                Width = 26, Height = 22, Background = B("#07040E"), BorderThickness = new Thickness(0),
+                Child = T(number, 12, active ? Accent2 : B("#C3B8DC"), null, "Consolas")
             };
             ((TextBlock)badge.Child).VerticalAlignment = VerticalAlignment.Center;
             Canvas.SetLeft(badge, x); Canvas.SetTop(badge, y); canvas.Children.Add(badge);
-            labelBlock = T(label, 14, active ? Accent2 : (label.StartsWith("02") ? Text : B("#BAC4AB")));
+            labelBlock = T(label, 14, active ? Accent2 : (label.StartsWith("02") ? Text : B("#C3B8DC")));
             Canvas.SetLeft(labelBlock, x + 36); Canvas.SetTop(labelBlock, y + 2); canvas.Children.Add(labelBlock);
         }
 
         private void BuildRight(Canvas canvas)
         {
-            var outer = new Border { Width = 680, Height = 608, Background = PanelDark, BorderBrush = B("#20241B"), BorderThickness = new Thickness(1) };
+            var outer = new Border { Width = 680, Height = 608, Background = PanelDark, BorderBrush = B("#2A2140"), BorderThickness = new Thickness(1) };
             Canvas.SetLeft(outer, 544); Canvas.SetTop(outer, 52); canvas.Children.Add(outer);
             var inner = new Border { Margin = new Thickness(2), Background = Panel, BorderBrush = Line, BorderThickness = new Thickness(2, 2, 1, 1) };
             outer.Child = inner;
@@ -346,11 +353,11 @@ namespace VibeLauncherSetup
 
             progressTrack = new Border
             {
-                Width = 548, Height = 12, Background = B("#0D100B"), BorderBrush = B("#20241B"),
+                Width = 548, Height = 12, Background = B("#07040E"), BorderBrush = B("#2A2140"),
                 BorderThickness = new Thickness(1), Padding = new Thickness(2)
             };
-            var trackInner = new Grid { Background = B("#181E13") };
-            progressFill = new Rectangle { Height = 6, Fill = B("#87BA4D"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Width = 0 };
+            var trackInner = new Grid { Background = B("#1C1430") };
+            progressFill = new Rectangle { Height = 6, Fill = B("#A855F7"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Width = 0 };
             trackInner.Children.Add(progressFill);
             progressTrack.Child = trackInner;
             Canvas.SetLeft(progressTrack, 32); Canvas.SetTop(progressTrack, 270); c.Children.Add(progressTrack);
@@ -404,7 +411,7 @@ namespace VibeLauncherSetup
 
         private void AddDivider(Canvas c, double y)
         {
-            var line = new Border { Width = 616, Height = 1, Background = B("#59634A") };
+            var line = new Border { Width = 616, Height = 1, Background = B("#4A3B66") };
             Canvas.SetLeft(line, 32); Canvas.SetTop(line, y); c.Children.Add(line);
         }
 
@@ -423,7 +430,7 @@ namespace VibeLauncherSetup
                 Content = T(text, 18, Text, FontWeights.Bold, "Minecraft Default"),
                 Width = width,
                 Height = height,
-                Background = primary ? B("#2f3b25") : Stone,
+                Background = primary ? B("#3B2A5A") : Stone,
                 BorderBrush = primary ? Accent2 : Line,
                 BorderThickness = new Thickness(2, 2, 1, 2),
                 Cursor = Cursors.Hand
@@ -431,8 +438,8 @@ namespace VibeLauncherSetup
             ((TextBlock)b.Content).HorizontalAlignment = HorizontalAlignment.Center;
             ((TextBlock)b.Content).VerticalAlignment = VerticalAlignment.Center;
             ((TextBlock)b.Content).TextAlignment = TextAlignment.Center;
-            b.MouseEnter += (s, e) => b.Background = primary ? B("#3b4d2e") : B("#535b48");
-            b.MouseLeave += (s, e) => b.Background = primary ? B("#2f3b25") : Stone;
+            b.MouseEnter += (s, e) => b.Background = primary ? B("#4C3573") : B("#4A3F63");
+            b.MouseLeave += (s, e) => b.Background = primary ? B("#3B2A5A") : Stone;
             return b;
         }
 
@@ -499,7 +506,7 @@ namespace VibeLauncherSetup
             {
                 var current = i == active;
                 var done = i < active;
-                badges[i].Background = B("#0D100B");
+                badges[i].Background = B("#07040E");
                 ((TextBlock)badges[i].Child).Foreground = current || done ? Accent2 : Muted;
                 labels[i].Foreground = current ? Accent2 : (done ? Text : Muted);
             }
@@ -618,7 +625,7 @@ namespace VibeLauncherSetup
                 RenderProgress(totalBytes, totalBytes, "resources.pak", 0, overall.Elapsed);
                 if (!silent) CreateShortcuts();
                 File.WriteAllText(IOPath.Combine(installDir, "VibeLauncher-setup.txt"),
-                    "VibeLauncher Beta-Test 3.0.0" + Environment.NewLine +
+                    "VibeLauncher 5.0.0 Express" + Environment.NewLine +
                     "Установлено: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine +
                     "Папка: " + installDir + Environment.NewLine);
                 installed = true;

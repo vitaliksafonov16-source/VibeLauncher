@@ -15,7 +15,10 @@ fs.mkdirSync(env.VIBE_USER_DATA, { recursive: true });
 
 let args = process.argv.slice(2);
 if (!args.includes('--no-sandbox')) args.unshift('--no-sandbox');
-if (!args.includes('--disable-gpu')) args.unshift('--disable-gpu');
+// Screenshot automation runs on a software rasterizer for deterministic PNGs.
+// Normal dev launches keep GPU compositing so the glass UI matches production.
+const smokeRun = args.includes('--smoke') || process.env.VIBE_SMOKE === '1';
+if (smokeRun && !args.includes('--disable-gpu')) args.unshift('--disable-gpu');
 if (args.includes('--smoke')) {
   env.VIBE_SMOKE = '1';
   args = args.filter((arg) => arg !== '--smoke');
@@ -83,6 +86,11 @@ if (args.includes('--e2e-beta')) {
 if (args.includes('--no-sandbox')) {
   // Electron in this environment needs it; keep the flag but not duplicate.
 }
+
+// Flags alone (for example `VIBE_SMOKE=1 node scripts/run-electron.js`) used to
+// leave Electron without an app path, so it opened the default Electron window
+// and never quit. Always append the project entry point when no path was given.
+if (!args.some((arg) => !arg.startsWith('-'))) args.push('.');
 
 console.error(`[run-electron] data=${env.VIBE_DATA_DIR} userData=${env.VIBE_USER_DATA}`);
 const result = spawnSync(electron, args.length ? args : ['.'], {

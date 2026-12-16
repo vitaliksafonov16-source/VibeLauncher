@@ -18,18 +18,50 @@ function readJson(file, fallback = undefined) {
   }
 }
 
+function sleepSync(ms) {
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {}
+}
+
+// Windows + OneDrive/antivirus can hold a short-lived lock on the destination
+// while it is being indexed, which makes rename() fail with EPERM/EBUSY. Retry
+// the rename and, if the lock persists, fall back to copying the bytes.
+function replaceFileSync(temp, file) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      fs.renameSync(temp, file);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!['EPERM', 'EACCES', 'EBUSY', 'EEXIST'].includes(error.code)) break;
+      try {
+        fs.copyFileSync(temp, file);
+        fs.rmSync(temp, { force: true });
+        return;
+      } catch (copyError) {
+        lastError = copyError;
+      }
+      sleepSync(40 * (attempt + 1));
+    }
+  }
+  try { fs.rmSync(temp, { force: true }); } catch {}
+  throw lastError;
+}
+
 function writeJsonAtomic(file, value) {
   ensureDir(path.dirname(file));
   const temp = `${file}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   fs.writeFileSync(temp, JSON.stringify(value, null, 2), 'utf8');
-  fs.renameSync(temp, file);
+  replaceFileSync(temp, file);
 }
 
 function writeFileAtomic(file, data) {
   ensureDir(path.dirname(file));
   const temp = `${file}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   fs.writeFileSync(temp, data);
-  fs.renameSync(temp, file);
+  replaceFileSync(temp, file);
 }
 
 async function sha1File(file) {

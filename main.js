@@ -4,7 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow, dialog, session, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, dialog, session, safeStorage, shell, Notification } = require('electron');
 const { APP_NAME, APP_VERSION, APP_BUILD } = require('./src/shared/constants');
 const { AppPaths } = require('./src/main/AppPaths');
 const { LogManager } = require('./src/main/LogManager');
@@ -36,11 +36,42 @@ const { REDIRECT_URI } = require('./src/main/auth/MicrosoftAuthProvider');
 
 app.setName(APP_NAME);
 app.setAppUserModelId('com.vibelauncher.launcher');
+
+let notifiedUpdateVersion = '';
+
+function showUpdateNotification(result) {
+  if (!result?.available || !result.latest || notifiedUpdateVersion === result.latest) return;
+  notifiedUpdateVersion = result.latest;
+  try {
+    if (!Notification.isSupported()) return;
+    const notification = new Notification({
+      title: `VibeLauncher ${result.latest}`,
+      body: (result.notes || 'Доступно обновление лаунчера').slice(0, 180),
+      icon: fs.existsSync(path.join(__dirname, 'build', 'icon.png')) ? path.join(__dirname, 'build', 'icon.png') : undefined,
+      silent: false,
+    });
+    notification.on('click', () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      mainWindow.webContents.send('update:available', result);
+    });
+    notification.show();
+    services?.logger?.info('update', `Windows toast shown for ${result.latest}`);
+  } catch (error) {
+    services?.logger?.warn('update', `Windows notification failed: ${error.message}`);
+  }
+}
 // The launcher ships a local, CSP-restricted UI only. Disabling Chromium's OS
 // sandbox avoids file:// navigation failures on locked-down Windows profiles.
 app.commandLine.appendSwitch('no-sandbox');
-app.commandLine.appendSwitch('disable-gpu-sandbox');
-app.disableHardwareAcceleration();
+// GPU compositing keeps the glass panels, shadows and view switches smooth.
+// Software rendering made every backdrop blur run on the CPU and caused the
+// tab-switching stutter reported in 4.0.0.
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
 const AUTH_PROTOCOL = new URL(REDIRECT_URI).protocol.slice(0, -1);
 const pendingAuthUrls = [];
 for (const argument of process.argv) {
@@ -110,9 +141,12 @@ function createWindow() {
     minHeight: 680,
     show: false,
     frame: false,
-    transparent: true,
-    backgroundColor: '#00000000',
-    backgroundMaterial: 'acrylic',
+    // Opaque window: per-pixel transparency forced every glass panel into its
+    // own composited surface and stuttered on Windows. The UI paints its own
+    // theme-tinted gradient, so no native acrylic is applied (it made the
+    // window reveal the desktop and broke accent colors).
+    transparent: false,
+    backgroundColor: '#0b0716',
     roundedCorners: true,
     hasShadow: true,
     title: `${APP_NAME} ${APP_VERSION}`,
@@ -246,7 +280,7 @@ function createServices() {
   const modrinth = new ModrinthClient({ http, paths, logger });
   const loaders = new LoaderManager({ paths, http, logger, installManager: install, modrinth, javaManager: java, versionManager: versions });
   const skins = new SkinManager({ paths });
-  const skinMod = new SkinModManager({ paths, skins, loaders, installManager: install, logger, appRoot: app.getAppPath() });
+  const skinMod = new SkinModManager({ paths, skins, loaders, installManager: install, logger, appRoot: app.getAppPath(), modrinth });
   skinMod.syncQuickSkinLibrary();
   const music = new MusicLibrary({ paths, logger, appRoot: app.getAppPath() });
   const accountSkins = new AccountSkinService({ paths, http, logger, skins, skinMod, microsoft });
@@ -294,6 +328,7 @@ async function startup() {
       if (result.available && mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('update:available', result);
       }
+      showUpdateNotification(result);
     }).catch(() => {});
   }, 8000);  services.versions.load()
     .then((data) => {

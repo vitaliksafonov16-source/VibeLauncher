@@ -14,6 +14,8 @@ export class ContentView {
     this.active = 'mods';
     this.data = null;
     this.versionId = null;
+    this.lastScanAt = 0;
+    this.scanSeq = 0;
     this.tabs = [...document.querySelectorAll('.content-tab')];
     this.list = document.getElementById('contentList');
     this.title = document.getElementById('contentTitle');
@@ -44,18 +46,25 @@ export class ContentView {
     document.getElementById('openGameFolder').addEventListener('click', () => this.open('game'));
   }
 
-  async refresh() {
+  async refresh({ force = true } = {}) {
     this.versionId = this.store?.get().selectedId || this.versionId;
     if (!this.versionId) {
       this.data = null;
       this.render();
       return;
     }
+    const age = Date.now() - this.lastScanAt;
+    if (!force && this.data?.versionId === this.versionId && age < 8000) {
+      this.render();
+      return;
+    }
     try {
       const versionId = this.versionId;
+      const seq = ++this.scanSeq;
       const data = await call(vibe.content.scan({ versionId }));
-      if (this.versionId !== versionId) return;
+      if (this.versionId !== versionId || seq !== this.scanSeq) return;
       this.data = data;
+      this.lastScanAt = Date.now();
       this.render();
     } catch (error) {
       this.notify(error.message, 'error');
@@ -116,7 +125,7 @@ export class ContentView {
       this.active = type;
       this.tabs.forEach((tab) => tab.classList.toggle('active', tab.dataset.content === type));
     }
-    this.refresh();
+    this.refresh({ force: false });
   }
 
   render() {
@@ -128,7 +137,7 @@ export class ContentView {
     this.count.textContent = `${info?.count || 0} файлов`;
     const toggle = document.getElementById('toggleMods');
     if (toggle) toggle.textContent = this.data?.modsEnabled === false ? 'Включить моды' : 'Отключить моды';
-    this.note.textContent = info?.error || this.data?.error || label.note;
+    this.note.textContent = info?.error || this.data?.error || (info?.truncated ? 'Показаны первые 200 файлов. Откройте папку, чтобы увидеть все.' : label.note);
     this.list.replaceChildren();
     if (!this.versionId) {
       const empty = document.createElement('div');

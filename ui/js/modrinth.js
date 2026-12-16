@@ -14,6 +14,9 @@ export class ModrinthView {
     this.store = store;
     this.notify = notify;
     this.busy = false;
+    this.targetsSignature = '';
+    this.loadedKey = '';
+    this.loadedAt = 0;
     this.search = document.getElementById('modrinthSearch');
     this.type = document.getElementById('modrinthType');
     this.target = document.getElementById('modrinthTarget');
@@ -34,12 +37,12 @@ export class ModrinthView {
   }
 
   bind() {
-    document.getElementById('modrinthSearchBtn').addEventListener('click', () => this.load());
-    document.getElementById('modrinthRefresh').addEventListener('click', () => this.load());
+    document.getElementById('modrinthSearchBtn').addEventListener('click', () => this.load({ force: true }));
+    document.getElementById('modrinthRefresh').addEventListener('click', () => this.load({ force: true }));
     document.getElementById('modrinthPerformance').addEventListener('click', () => this.installPerformance());
     document.getElementById('modrinthForge').addEventListener('click', () => this.installForge());
     this.search.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') this.load();
+      if (event.key === 'Enter') this.load({ force: true });
     });
     this.type.addEventListener('change', () => this.load());
     this.results.addEventListener('click', (event) => {
@@ -50,6 +53,14 @@ export class ModrinthView {
 
   updateTargets(state) {
     const installed = (state.versions || []).filter((version) => state.installedIds.has(version.id));
+    const signature = `${installed.map((version) => version.id).join(',')}|${state.selectedId || ''}`;
+    if (signature === this.targetsSignature && this.target.options.length) {
+      const wanted = this.target.value || state.selectedId || installed[0]?.id || null;
+      this.versionId = wanted;
+      this.version.textContent = wanted ? `Minecraft ${wanted}` : 'Версия не выбрана';
+      return;
+    }
+    this.targetsSignature = signature;
     const current = this.target.value;
     this.target.replaceChildren();
     if (!installed.length) {
@@ -78,7 +89,7 @@ export class ModrinthView {
     this.load();
   }
 
-  async load() {
+  async load({ force = false } = {}) {
     if (this.busy) return;
     const versionId = this.target.value || this.store.get().selectedId;
     this.versionId = versionId || null;
@@ -87,6 +98,12 @@ export class ModrinthView {
       this.results.replaceChildren();
       return;
     }
+    // Modrinth searches are rate-limited; reopening the tab within 30 s keeps
+    // the existing list instead of firing another request and rebuilding cards.
+    const key = `${versionId}|${this.search.value.trim()}|${this.type.value}`;
+    if (!force && key === this.loadedKey && Date.now() - this.loadedAt < 30000) return;
+    this.loadedKey = key;
+    this.loadedAt = Date.now();
     this.busy = true;
     this.status.textContent = 'Запрос к Modrinth…';
     try {
@@ -152,8 +169,8 @@ export class ModrinthView {
     try {
       if (this.type.value === 'modpacks') {
         const result = await call(vibe.modrinth.installModpack({ projectId, versionId }));
-        this.notify(`Сборка «${result.name}» импортирована: ${result.files} файлов`, 'info');
-        this.status.textContent = `Сборка установлена в ${versionId}`;
+        this.notify(`Сборка «${result.name}» импортирована в отдельную папку: ${result.packPath}`, 'info');
+        this.status.textContent = `Сборка установлена отдельно: ${versionId}`;
         button.textContent = 'Установлено';
         await this.store.loadVersions({ preferred: versionId });
         return;

@@ -238,24 +238,35 @@ class ModrinthClient {
   }
 
   sha1File(file) {
-    return crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
+    return new Promise((resolve, reject) => {
+      const hash = crypto.createHash('sha1');
+      const stream = fs.createReadStream(file);
+      stream.on('error', reject);
+      stream.on('data', (chunk) => hash.update(chunk));
+      stream.on('end', () => resolve(hash.digest('hex')));
+    });
   }
 
-  removeOldFiles(directory, project, meta, target) {
+  async removeOldFiles(directory, project, meta, target) {
     const old = meta[target]?.[project.id];
     if (old?.filename) {
-      try { fs.rmSync(path.join(directory, old.filename), { force: true }); }
+      try { await fs.promises.rm(path.join(directory, old.filename), { force: true }); }
       catch (error) { throw new ModrinthError('FILE_LOCKED', `Файл ${old.filename} занят. Закрой Minecraft и повтори установку.`); }
     }
-    if (!fs.existsSync(directory)) return;
-    for (const name of fs.readdirSync(directory)) {
+    let entries;
+    try { entries = await fs.promises.readdir(directory); } catch { return; }
+    let index = 0;
+    for (const name of entries) {
       if (!name.toLowerCase().endsWith('.jar')) continue;
       const full = path.join(directory, name);
       const id = this.jarProjectId(full);
       if (id && (id === project.id || id === project.slug)) {
-        try { fs.rmSync(full, { force: true }); }
+        try { await fs.promises.rm(full, { force: true }); }
         catch (error) { throw new ModrinthError('FILE_LOCKED', `Файл ${name} занят. Закрой Minecraft и повтори установку.`); }
       }
+      // Zip parsing is synchronous; let the main process breathe between jars so
+      // the window keeps responding while a large library is cleaned up.
+      if (++index % 6 === 0) await new Promise((resolve) => setImmediate(resolve));
     }
   }
 
@@ -292,7 +303,7 @@ class ModrinthClient {
       let alreadyValid = false;
       if (fs.existsSync(destination)) {
         try {
-          alreadyValid = Boolean(file.hashes?.sha1) && this.sha1File(destination) === String(file.hashes.sha1).toLowerCase();
+          alreadyValid = Boolean(file.hashes?.sha1) && (await this.sha1File(destination)) === String(file.hashes.sha1).toLowerCase();
         } catch {
           alreadyValid = false;
         }
@@ -310,7 +321,7 @@ class ModrinthClient {
         this.logger?.info('modrinth', `Already installed ${entry.project.id} ${version.version_number}`);
         continue;
       }
-      this.removeOldFiles(directory, entry.project, meta, target);
+      await this.removeOldFiles(directory, entry.project, meta, target);
       try { fs.rmSync(destination, { force: true }); }
       catch { throw new ModrinthError('FILE_LOCKED', `Файл ${filename} занят. Закрой Minecraft и повтори установку.`); }
       await this.http.download(file.url, destination, { sha1: file.hashes?.sha1, size: file.size });

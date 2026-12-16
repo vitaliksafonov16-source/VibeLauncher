@@ -4,11 +4,16 @@
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.modrinth.com https://*.modrinth.com; media-src 'self' file: data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VibeLauncher Beta-Test</title>
+  <title>VibeLauncher Demo</title>
   <link rel="stylesheet" href="fonts/fonts.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="ambient-stage" id="ambientStage" aria-hidden="true">
+    <i class="ambient-blob b1"></i>
+    <i class="ambient-blob b2"></i>
+    <i class="ambient-blob b3"></i>
+  </div>
   <div id="bootScreen" class="boot-screen">
     <div class="scene-art boot-scene" aria-hidden="true"><div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div><div class="tree t1"></div><div class="tree t2"></div></div>
     <div class="scene-shade"></div>
@@ -18,7 +23,7 @@
       <div id="bootHearts" class="hearts hearts-large" aria-label="Загрузка"></div>
       <div class="boot-meta"><span id="bootMessage">Подготовка лаунчера…</span><b id="bootPercent">0%</b></div>
     </div>
-    <div class="boot-footer">VIBELAUNCHER <span>·</span> BETA-TEST <span>·</span> 3.0.0</div>
+    <div class="boot-footer">VIBELAUNCHER <span>·</span> 5.0.0 <span>·</span> EXPRESS</div>
   </div>
 
   <div id="app" class="app">
@@ -26,9 +31,14 @@
       <div class="titlebar-brand">
         <span class="titlebar-v"><img src="assets/logo.png" alt="" /></span>
         <span class="titlebar-name">VibeLauncher</span>
-        <span class="titlebar-edition">JAVA EDITION</span>
-        <span class="titlebar-build" id="titlebarBuild">Beta-Test · 3.0.0</span>
+        <span class="titlebar-edition">EXPRESS</span>
+        <span class="titlebar-build" id="titlebarBuild">v5.0.0</span>
       </div>
+      <label class="global-search" for="globalSearch">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+        <input id="globalSearch" type="search" placeholder="Поиск модов, версий и сборок…" autocomplete="off" spellcheck="false" />
+        <kbd>Ctrl K</kbd>
+      </label>
       <div class="titlebar-controls">
         <button type="button" class="win-btn" data-window="minimize" title="Свернуть">—</button>
         <button type="button" class="win-btn" data-window="maximize" title="Развернуть">□</button>
@@ -106,75 +116,189 @@
       </aside>
 
       <main class="content">
-        <section id="view-home" class="view active" data-view="home">
-          <header class="page-head">
-            <div>
-              <div class="eyebrow">ГЛАВНАЯ / JAVA EDITION</div>
-              <h1>Пора в свой мир.</h1>
-            </div>
-            <div class="hello-chip">Привет, <b id="homeNick">гость</b>!</div>
-          </header>
+        <section id="view-home" class="view active home-view" data-view="home">
+          <div class="home-layout">
+            <div class="home-main">
+              <header class="home-head">
+                <div>
+                  <div class="eyebrow">VIBELAUNCHER 5.0 · EXPRESS</div>
+                  <h1>С возвращением, <span id="homeNick">гость</span></h1>
+                  <p class="home-sub">Собери свой мир, подключи моды и запусти игру в один клик.</p>
+                </div>
+                <div class="home-head-actions">
+                  <button type="button" class="icon-ghost" id="homeNotifications" title="Уведомления" aria-label="Уведомления">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6M10 19a2 2 0 0 0 4 0"/></svg>
+                    <i class="notify-dot"></i>
+                  </button>
+                  <button type="button" class="home-avatar" id="homeAccountBtn" title="Аккаунт">
+                    <span class="home-avatar-face" id="homeAvatarFace"></span>
+                    <span class="home-avatar-ring"></span>
+                  </button>
+                </div>
+              </header>
 
-          <div class="hero-card">
-            <div class="hero-panorama" id="heroPanorama" aria-hidden="true"></div>
-            <div class="scene-art hero-scene" aria-hidden="true"><div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div><div class="tree t1"></div><div class="tree t2"></div></div>
-            <div class="hero-shade"></div>
-            <div class="hero-badge">ТВОЁ СЛЕДУЮЩЕЕ ПРИКЛЮЧЕНИЕ</div>
-            <div class="hero-copy">
-              <h2>Большой мир.<br>Твой вайб.</h2>
-              <p>Уютное выживание, любимые версии и никаких лишних шагов.</p>
-            </div>
-            <div class="hero-version"><span>ВЫБРАНО</span><b id="heroVersion">—</b><small id="heroVersionType">—</small></div>
-          </div>
+              <div class="hero-card" id="heroCard">
+                <div class="hero-panorama" id="heroPanorama" aria-hidden="true"></div>
+                <div class="hero-glow g1" aria-hidden="true"></div>
+                <div class="hero-glow g2" aria-hidden="true"></div>
+                <div class="hero-art" aria-hidden="true">
+                  <span class="hero-cube c1"></span>
+                  <span class="hero-cube c2"></span>
+                  <span class="hero-cube c3"></span>
+                  <span class="hero-orb"></span>
+                </div>
+                <div class="hero-shade"></div>
+                <div class="hero-badge">ТВОЁ СЛЕДУЮЩЕЕ ПРИКЛЮЧЕНИЕ</div>
+                <div class="hero-copy">
+                  <h2>Большой мир.<br /><span>Твой вайб.</span></h2>
+                  <p>Уютное выживание, любимые версии и никаких лишних шагов.</p>
+                  <div class="hero-actions">
+                    <button type="button" class="btn btn-play hero-play" id="heroPlayBtn" disabled><span class="play-triangle">▶</span> Играть</button>
+                    <button type="button" class="btn btn-ghost" id="heroBrowseBtn">Обзор сборок</button>
+                  </div>
+                </div>
+                <div class="hero-version">
+                  <span>ВЫБРАНО</span>
+                  <b id="heroVersion">—</b>
+                  <small id="heroVersionType">—</small>
+                </div>
+                <div class="hero-slides" aria-hidden="true"><i class="active"></i><i></i><i></i></div>
+              </div>
 
-          <div class="launch-panel stone-panel">
-            <div class="launch-main">
-              <div>
-                <div class="launch-label">ВЫБРАННАЯ СБОРКА</div>
-                <button type="button" class="build-select" id="homeSelectVersion">
-                  <span><b id="homeBuildName">Версия не выбрана</b><small id="homeBuildMeta">Откройте каталог версий</small></span>
-                  <i>⌄</i>
-                </button>
-                <div class="launch-subline">
-                  <span id="homeStatusDot" class="status-dot"></span>
-                  <span id="homeStatusText">Выберите версию</span>
-                  <span class="launch-sep">·</span>
-                  <span id="homeJavaRam">Java — · RAM 4 ГБ</span>
+              <div class="launch-panel glass-panel">
+                <div class="launch-main">
+                  <div class="launch-copy">
+                    <div class="launch-label">ВЫБРАННАЯ СБОРКА</div>
+                    <button type="button" class="build-select" id="homeSelectVersion">
+                      <span><b id="homeBuildName">Версия не выбрана</b><small id="homeBuildMeta">Откройте каталог версий</small></span>
+                      <i>⌄</i>
+                    </button>
+                    <div class="launch-subline">
+                      <span id="homeStatusDot" class="status-dot"></span>
+                      <span id="homeStatusText">Выберите версию</span>
+                      <span class="launch-sep">·</span>
+                      <span id="homeJavaRam">Java — · RAM 4 ГБ</span>
+                    </div>
+                  </div>
+                  <div class="launch-actions">
+                    <button type="button" class="btn btn-secondary" id="homeManageBtn">Управление</button>
+                    <button type="button" class="btn btn-secondary" id="homeInstallBtn">Установить</button>
+                    <button type="button" class="btn btn-play" id="homePlayBtn" disabled><span class="play-triangle">▶</span> ИГРАТЬ</button>
+                    <button type="button" class="btn btn-danger hidden" id="homeStopBtn">Остановить</button>
+                  </div>
+                </div>
+                <div class="launch-progress">
+                  <div id="homeHearts" class="hearts" aria-hidden="true"></div>
+                  <div class="progress-meta"><span id="homeProgressLabel">Готово</span><b id="homeProgressPercent">0%</b></div>
+                  <div class="progress-bytes" id="homeProgressBytes"></div>
                 </div>
               </div>
-              <div class="launch-actions">
-                <button type="button" class="btn btn-secondary" id="homeManageBtn">Управление</button>
-                <button type="button" class="btn btn-secondary" id="homeInstallBtn">Установить</button>
-                <button type="button" class="btn btn-play" id="homePlayBtn" disabled><span class="play-triangle">▶</span> ИГРАТЬ</button>
-                <button type="button" class="btn btn-danger hidden" id="homeStopBtn">Остановить</button>
+
+              <div class="home-section-head">
+                <h2>Быстрый доступ</h2>
+                <span class="home-section-hint">всё важное под рукой</span>
+              </div>
+              <div class="quick-grid">
+                <button type="button" class="quick-card" id="quickManage">
+                  <span class="quick-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7l2 2h7v10H4z"/></svg>
+                  </span>
+                  <strong>Твоя сборка</strong>
+                  <small>Моды, шейдеры и ресурспаки</small>
+                  <em>Управлять сборкой →</em>
+                </button>
+                <button type="button" class="quick-card" id="quickSaves">
+                  <span class="quick-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM8 4v6h8V4M8 20v-6h8v6"/></svg>
+                  </span>
+                  <strong>Сохрани свой мир</strong>
+                  <small>Резервные копии и папка сохранений</small>
+                  <em>Открыть миры →</em>
+                </button>
+                <button type="button" class="quick-card" id="quickNews">
+                  <span class="quick-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg>
+                  </span>
+                  <strong>Что нового</strong>
+                  <small id="quickNewsSub">5.0.0 Express — скорость и новый дизайн</small>
+                  <em>Читать новости →</em>
+                </button>
+                <button type="button" class="quick-card" id="quickModrinth">
+                  <span class="quick-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>
+                  </span>
+                  <strong>Каталог Modrinth</strong>
+                  <small>Моды, шейдеры и сборки сообщества</small>
+                  <em>Открыть каталог →</em>
+                </button>
+              </div>
+
+              <div class="news-banner" id="newsBanner">
+                <div class="news-banner-glow" aria-hidden="true"></div>
+                <div class="news-banner-copy">
+                  <span class="eyebrow">ОБНОВЛЕНИЕ 5.0</span>
+                  <strong>Express: быстрее вкладки, легче память</strong>
+                  <small>Ленивый рендер, кеш каталога и новые треки в мини-плеере.</small>
+                </div>
+                <button type="button" class="btn btn-secondary btn-small" id="newsBannerBtn">Подробнее</button>
               </div>
             </div>
-            <div class="launch-progress">
-              <div id="homeHearts" class="hearts" aria-hidden="true"></div>
-              <div class="progress-meta"><span id="homeProgressLabel">Готово</span><b id="homeProgressPercent">0%</b></div>
-              <div class="progress-bytes" id="homeProgressBytes"></div>
-            </div>
-          </div>
 
-          <div class="quick-grid">
-            <button type="button" class="quick-card" id="quickManage">
-              <span class="quick-index">01</span>
-              <strong>Твоя сборка</strong>
-              <small>Моды, шейдеры и ресурспаки</small>
-              <em>Управлять сборкой →</em>
-            </button>
-            <button type="button" class="quick-card" id="quickSaves">
-              <span class="quick-index">02</span>
-              <strong>Сохрани свой мир</strong>
-              <small>Резервные копии и папка сохранений</small>
-              <em>Открыть миры →</em>
-            </button>
-            <button type="button" class="quick-card" id="quickNews">
-              <span class="quick-index">03</span>
-              <strong>Что нового</strong>
-              <small id="quickNewsSub">Beta-Test 3.0.0 — темы, стекло и персонализация</small>
-              <em>Читать новости →</em>
-            </button>
+            <aside class="home-rail">
+              <section class="rail-card profile-card">
+                <div class="rail-head"><span class="eyebrow">АККАУНТ</span><button type="button" class="link-btn" id="railLogout">Выйти</button></div>
+                <div class="profile-row">
+                  <div class="skin-head rail-avatar" id="railAvatar" aria-hidden="true">
+                    <span class="skin-head-face" id="railAvatarFace"></span>
+                    <span class="skin-head-fallback"><span class="hair"></span><span class="eye left"></span><span class="eye right"></span><span class="mouth"></span></span>
+                  </div>
+                  <div class="profile-copy">
+                    <strong id="railAccountName">Гость</strong>
+                    <span id="railAccountType">не авторизован</span>
+                  </div>
+                </div>
+                <div class="profile-stats">
+                  <div><span>Сборок</span><b id="railBuildCount">0</b></div>
+                  <div><span>Модов</span><b id="railModCount">—</b></div>
+                </div>
+              </section>
+
+              <section class="rail-card rail-build">
+                <div class="rail-head"><span class="eyebrow">АКТИВНАЯ СБОРКА</span><span class="rail-pill" id="railBuildStatus">не готова</span></div>
+                <button type="button" class="rail-build-select" id="railBuildCard">
+                  <span class="rail-build-icon">▦</span>
+                  <span><b id="railBuildName">Версия не выбрана</b><small id="railBuildMeta">Откройте каталог</small></span>
+                </button>
+                <div class="rail-actions">
+                  <button type="button" class="btn btn-play btn-small" id="railPlayBtn" disabled>▶ Играть</button>
+                  <button type="button" class="btn btn-secondary btn-small" id="railManageBtn">Настроить</button>
+                </div>
+              </section>
+
+              <section class="rail-card system-card">
+                <div class="rail-head"><span class="eyebrow">СИСТЕМА</span><span class="rail-pill" id="railJavaPill">Java —</span></div>
+                <div class="system-row">
+                  <span>Память</span>
+                  <div class="meter"><i id="railRamBar"></i></div>
+                  <b id="railRamLabel">4 ГБ</b>
+                </div>
+                <div class="system-row">
+                  <span>Статус</span>
+                  <div class="meter ok"><i style="width:100%"></i></div>
+                  <b id="railStatusLabel">Готово</b>
+                </div>
+                <button type="button" class="btn btn-secondary btn-small full" id="railSettingsBtn">Настройки лаунчера</button>
+              </section>
+
+              <section class="rail-card rail-news">
+                <div class="rail-head"><span class="eyebrow">НОВОСТИ</span><span class="rail-dot"></span></div>
+                <ul class="rail-news-list">
+                  <li><span class="news-tag">5.0</span><div><strong>Express уже здесь</strong><small>Новый интерфейс и ускорение</small></div></li>
+                  <li><span class="news-tag alt">MOD</span><div><strong>Modrinth в один клик</strong><small>Зависимости ставятся сами</small></div></li>
+                  <li><span class="news-tag warm">MUS</span><div><strong>Новые треки</strong><small>Мини-плеер с эквалайзером</small></div></li>
+                </ul>
+              </section>
+            </aside>
           </div>
         </section>
 
@@ -185,6 +309,8 @@
           </header>
           <p class="page-sub">Установленные версии Minecraft. Запускайте их напрямую или открывайте управление.</p>
           <div id="buildsGrid" class="builds-grid"></div>
+          <div class="section-head packs-head"><div class="eyebrow">MODRINTH / MODPACKS</div><h2>Сборки в отдельных папках</h2><p>Каждый modpack импортируется в свою папку и не смешивается с обычными версиями.</p></div>
+          <div id="packsGrid" class="builds-grid"></div>
         </section>
 
         <section id="view-catalog" class="view" data-view="catalog">
@@ -379,7 +505,7 @@
             <div class="section-head"><div class="eyebrow">ПЕРСОНАЛИЗАЦИЯ</div><h2>Твой стиль</h2><p>Тема, акцент, стекло и панорама главного экрана.</p></div>
             <div class="theme-grid" id="themeGrid"></div>
             <label class="field"><span>Свой акцент</span><div class="accent-row"><input type="color" id="accentColor" value="#94ca62" /><code id="accentValue">#94CA62</code><button type="button" class="btn btn-secondary btn-small" id="accentReset">Сбросить</button></div></label>
-            <div class="switch-row"><div><strong>Жидкое стекло</strong><small>Полупрозрачные панели с размытием</small></div><input type="checkbox" id="glassToggle" /></div>
+            <div class="switch-row"><div><strong>Жидкое стекло</strong><small>Глобальный режим прозрачности и размытия</small></div><select id="glassPreset" class="input"><option value="off">Выключено</option><option value="soft">Мягкое</option><option value="frosted">Матовое</option><option value="ultra">Ультра</option></select></div>
             <div class="switch-row"><div><strong>Меньше анимаций</strong><small>Для слабых ПК и спокойного интерфейса</small></div><input type="checkbox" id="reduceMotionToggle" /></div>
             <div class="switch-row"><div><strong>Компактный режим</strong><small>Плотнее отступы в списках</small></div><input type="checkbox" id="compactToggle" /></div>
             <label class="field"><span>Панорама главного экрана</span><div class="input-row"><button type="button" class="btn btn-secondary btn-small" id="choosePanorama">Выбрать скриншот</button><button type="button" class="btn btn-secondary btn-small" id="autoPanorama">Последний скриншот</button><button type="button" class="btn btn-secondary btn-small" id="resetPanorama">Сбросить</button></div><small>Скриншот мира из Minecraft. Панорама подставляется в hero-карточку.</small><div class="panorama-preview" id="panoramaPreview"></div></label>
@@ -395,22 +521,27 @@
     </div>
 
     <aside id="miniPlayer" class="mini-player" aria-label="Мини-плеер">
-      <button type="button" class="player-btn" id="playerPrev" title="Предыдущий">◀◀</button>
-      <button type="button" class="player-btn player-play" id="playerToggle" title="Пауза / продолжить">▶</button>
-      <button type="button" class="player-btn" id="playerNext" title="Следующий">▶▶</button>
-      <div class="player-cover" id="playerCover">♪</div>
-      <div class="player-meta"><strong id="playerTitle">VibeLauncher Radio</strong><small id="playerArtist">Millida · локальная музыка</small></div>
+      <div class="player-art" id="playerCover">♪</div>
+      <div class="player-meta"><strong id="playerTitle">VibeLauncher Radio</strong><small id="playerArtist">Menu of Tomorrow · VibeLauncher</small></div>
+      <div class="player-controls">
+        <button type="button" class="player-btn" id="playerPrev" title="Предыдущий" aria-label="Предыдущий">◀◀</button>
+        <button type="button" class="player-btn player-play" id="playerToggle" title="Пауза / продолжить" aria-label="Играть">▶</button>
+        <button type="button" class="player-btn" id="playerNext" title="Следующий" aria-label="Следующий">▶▶</button>
+      </div>
       <div class="player-timeline">
         <input type="range" id="playerSeek" min="0" max="1000" value="0" aria-label="Позиция трека" />
         <div class="player-time"><span id="playerCurrent">0:00</span><span id="playerDuration">0:00</span></div>
       </div>
+      <div class="player-visual" id="playerVisual" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <input type="range" id="playerVolume" class="player-volume" min="0" max="100" value="70" aria-label="Громкость" />
-      <button type="button" class="player-btn" id="playerImport" title="Добавить музыку">＋</button>
-      <button type="button" class="player-btn" id="playerFolder" title="Папка музыки">▤</button>
-      <button type="button" class="player-btn player-yandex" id="playerYandex" title="Открыть Яндекс Музыку">Я</button>
+      <div class="player-extras">
+        <button type="button" class="player-btn" id="playerImport" title="Добавить музыку">＋</button>
+        <button type="button" class="player-btn" id="playerFolder" title="Папка музыки">▤</button>
+        <button type="button" class="player-btn player-yandex" id="playerYandex" title="Открыть Яндекс Музыку">Я</button>
+      </div>
     </aside>
 
-    <footer class="statusbar"><span id="statusText">Готово</span><span id="statusRight">VibeLauncher · Beta-Test 3.0.0</span></footer>
+    <footer class="statusbar"><span id="statusText">Готово</span><span id="statusRight">VibeLauncher · 5.0.0 Express</span></footer>
   </div>
 
   <div id="authOverlay" class="auth-overlay hidden">
@@ -419,9 +550,9 @@
     <div class="auth-card stone-panel">
       <div class="auth-head">
         <div class="auth-logo"><img src="assets/logo.png" alt="" /></div>
-        <div><div class="eyebrow" id="authEyebrow">VIBELAUNCHER / BETA-TEST</div><h2 id="authHeading">С возвращением</h2><p id="authSubtitle">Выбери способ входа</p></div>
+        <div><div class="eyebrow" id="authEyebrow">VIBELAUNCHER / EXPRESS</div><h2 id="authHeading">С возвращением</h2><p id="authSubtitle">Выбери способ входа</p></div>
       </div>
-      <div class="auth-edition"><span>JAVA EDITION</span><b>BETA-TEST 3.0.0</b></div>
+      <div class="auth-edition"><span>MINECRAFT LAUNCHER</span><b>EXPRESS 5.0.0</b></div>
       <div class="auth-providers" role="tablist" aria-label="Способ входа">
         <button type="button" class="auth-provider active" id="authProviderLocal">VibeLauncher</button>
         <button type="button" class="auth-provider" id="authProviderEly">Ely.by</button>
@@ -514,6 +645,13 @@
     <div><span class="eyebrow">ОБНОВЛЕНИЕ</span><strong id="updateTitle">Доступна новая версия</strong><small id="updateNotes"></small></div>
     <button type="button" class="btn btn-play btn-small" id="updateInstall">Обновить</button>
     <button type="button" class="update-dismiss" id="updateDismiss">×</button>
+  </div>
+
+  <div id="commandPalette" class="command-palette hidden">
+    <div class="command-box">
+      <input id="commandInput" class="input" type="text" placeholder="Куда идём? Ctrl+K" autocomplete="off" />
+      <div id="commandList" class="command-list"></div>
+    </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>

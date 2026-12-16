@@ -21,9 +21,39 @@ export class CatalogView {
     this.lastStatus = null;
     this.lastInstalledSize = -1;
     this.hearts = document.getElementById('previewHearts');
+    this.preview = {
+      type: document.getElementById('previewType'),
+      id: document.getElementById('previewId'),
+      date: document.getElementById('previewDate'),
+      java: document.getElementById('previewJava'),
+      status: document.getElementById('previewStatus'),
+      installed: document.getElementById('previewInstalled'),
+      play: document.getElementById('previewPlay'),
+      manage: document.getElementById('previewManage'),
+      label: document.getElementById('previewProgressLabel'),
+      percent: document.getElementById('previewProgressPercent'),
+    };
     createHearts(this.hearts, 10);
     this.bind();
     store.subscribe((state) => this.render(state));
+  }
+
+  show(state = this.store.get()) {
+    // Reuse the rendered list when nothing changed; only the preview needs a
+    // refresh. Re-entering the catalog used to rebuild up to 90 DOM rows.
+    if (
+      this.lastVersions !== state.versions
+      || this.lastSelected !== state.selectedId
+      || this.lastStatus !== state.status
+      || this.lastInstalledSize !== state.installedIds.size
+    ) {
+      this.renderList(state);
+      this.lastVersions = state.versions;
+      this.lastSelected = state.selectedId;
+      this.lastStatus = state.status;
+      this.lastInstalledSize = state.installedIds.size;
+    }
+    this.renderPreview(state);
   }
 
   bind() {
@@ -79,6 +109,7 @@ export class CatalogView {
   }
 
   render(state) {
+    if (!document.getElementById('view-catalog')?.classList.contains('active')) return;
     if (this.lastVersions !== state.versions || this.lastSelected !== state.selectedId || this.lastStatus !== state.status || this.lastInstalledSize !== state.installedIds.size) {
       this.renderList(state);
       this.lastVersions = state.versions;
@@ -137,19 +168,19 @@ export class CatalogView {
     }
     this.previewEmpty.classList.add('hidden');
     this.previewBody.classList.remove('hidden');
-    document.getElementById('previewType').textContent = state.typeLabel || entry.typeLabel;
-    document.getElementById('previewId').textContent = entry.id;
-    document.getElementById('previewDate').textContent = `Опубликована ${formatDate(state.releaseTime || entry.releaseTime)}`;
-    document.getElementById('previewJava').textContent = state.javaMajor ? `Java ${state.javaMajor}+` : 'уточняется';
+    this.preview.type.textContent = state.typeLabel || entry.typeLabel;
+    this.preview.id.textContent = entry.id;
+    this.preview.date.textContent = `Опубликована ${formatDate(state.releaseTime || entry.releaseTime)}`;
+    this.preview.java.textContent = state.javaMajor ? `Java ${state.javaMajor}+` : 'уточняется';
     const installed = state.status?.state === 'installed';
-    document.getElementById('previewStatus').textContent = installed ? 'Установлена' : state.status?.state === 'partial' ? 'Неполная' : 'Не установлена';
-    document.getElementById('previewInstalled').textContent = state.status?.installedAt ? formatDate(state.status.installedAt) : '—';
-    const play = document.getElementById('previewPlay');
+    this.preview.status.textContent = installed ? 'Установлена' : state.status?.state === 'partial' ? 'Неполная' : 'Не установлена';
+    this.preview.installed.textContent = state.status?.installedAt ? formatDate(state.status.installedAt) : '—';
+    const play = this.preview.play;
     play.disabled = !installed || state.busy || state.running || !state.user;
     play.classList.toggle('hidden', state.running);
-    document.getElementById('previewManage').disabled = state.running;
-    document.getElementById('previewProgressLabel').textContent = state.progress.message || (installed ? 'Готово к запуску' : 'Готово к установке');
-    document.getElementById('previewProgressPercent').textContent = `${Math.round(state.progress.percent || (installed ? 100 : 0))}%`;
+    this.preview.manage.disabled = state.running;
+    this.preview.label.textContent = state.progress.message || (installed ? 'Готово к запуску' : 'Готово к установке');
+    this.preview.percent.textContent = `${Math.round(state.progress.percent || (installed ? 100 : 0))}%`;
     setHearts(this.hearts, state.progress.percent || (installed ? 100 : 0), { beating: state.busy });
   }
 }
