@@ -28,6 +28,12 @@
 - Supplied by the project owner for the 5.0.0 «Express» build; the previous Millida tracks were removed.
 - The player also works with any user-imported local audio files; deleting `resources/music` disables only the bundled set.
 
+## MinecraftDefault font
+
+- Files: `ui/fonts/MinecraftDefault-Regular.ttf`, `ui/fonts/MinecraftDefault-Bold.ttf`.
+- Supplied for use in this project (the files include Cyrillic glyphs).
+- Used only as UI display typography through the local `MinecraftDefault` `@font-face`; no game assets or textures are derived from it.
+
 ## Minecraft
 
 Minecraft is a trademark of Mojang Studios/Microsoft. VibeLauncher is not affiliated with Mojang or Microsoft.

@@ -14,6 +14,26 @@ import { Onboarding } from './onboarding.js';
 import { applyTheme } from './theme.js';
 import { createHearts, setHearts } from './hearts.js';
 import { renderPixelText } from './pixel.js';
+import { initFx } from './fx.js';
+
+const VIEW_CRUMBS = {
+  home: ['Главная', 'Обзор'],
+  builds: ['Главная', 'Мои сборки'],
+  catalog: ['Главная', 'Каталог версий'],
+  content: ['Главная', 'Контент'],
+  skins: ['Главная', 'Скины'],
+  modrinth: ['Главная', 'Modrinth'],
+  console: ['Главная', 'Консоль'],
+  settings: ['Главная', 'Настройки'],
+};
+
+function setCrumb(name) {
+  const crumb = VIEW_CRUMBS[name] || VIEW_CRUMBS.home;
+  const section = document.getElementById('crumbSection');
+  const page = document.getElementById('crumbPage');
+  if (section) section.textContent = crumb[0];
+  if (page) page.textContent = crumb[1];
+}
 
 const $ = (id) => document.getElementById(id);
 const bootScreen = $('bootScreen');
@@ -318,6 +338,7 @@ function setupUpdater(store, notify) {
 
 async function boot() {
   startBootPulse();
+  initFx();
   setBoot(6, 'Читаем настройки…');
   const store = new LauncherStore({ notify, onStatus: setStatus });
   let authView;
@@ -338,6 +359,7 @@ async function boot() {
     }
     document.querySelectorAll('.view').forEach((view) => view.classList.toggle('active', view.dataset.view === name));
     document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.nav === name));
+    setCrumb(name);
     if (name === 'home') homeView?.show(store.get());
     if (name === 'console') logsView?.refresh();
     if (name === 'content') contentView?.show();

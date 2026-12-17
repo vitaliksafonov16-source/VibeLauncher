@@ -63,7 +63,7 @@ export class HomeView {
     const info = this.store.get().appInfo;
     this.openDialog({
       eyebrow: 'ЧТО НОВОГО',
-      title: `VibeLauncher ${info?.version || '5.0.0'} Express`,
+      title: `VibeLauncher ${info?.version || '5.0.1'} Express`,
       body: info?.changelog || 'Новый интерфейс, ускорение и обновлённый мини-плеер.',
     });
   }

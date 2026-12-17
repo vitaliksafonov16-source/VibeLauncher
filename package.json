@@ -1,8 +1,8 @@
 {
   "name": "vibelauncher",
   "productName": "VibeLauncher",
-  "version": "5.0.0",
-  "description": "VibeLauncher 5.0.0 Express - fast, lightweight Minecraft launcher",
+  "version": "5.0.1",
+  "description": "VibeLauncher 5.0.1 Express - fast, lightweight Minecraft launcher",
   "main": "main.js",
   "author": "VibeLauncher",
   "license": "MIT",

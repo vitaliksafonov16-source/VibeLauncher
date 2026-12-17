@@ -46,14 +46,22 @@ export class SettingsView {
     document.getElementById('settingsOpenGame').addEventListener('click', () => this.openContent('game'));
     document.getElementById('settingsOpenSaves').addEventListener('click', () => this.openContent('saves'));
     document.getElementById('settingsLogout').addEventListener('click', () => this.onLogout?.());
-    this.memoryRange.addEventListener('input', () => { this.memoryMb.value = this.memoryRange.value; });
+    this.memoryRange.addEventListener('input', () => { this.memoryMb.value = this.memoryRange.value; this.syncMemoryFill(); });
     this.memoryMb.addEventListener('input', () => {
       const value = Math.max(512, Math.min(32768, Number(this.memoryMb.value) || 4096));
       this.memoryRange.value = Math.min(16384, value);
+      this.syncMemoryFill();
     });
     this.javaMode.addEventListener('change', () => this.updateJavaMode());
     document.getElementById('checkUpdate')?.addEventListener('click', () => this.checkUpdate());
     this.bindPersonalization();
+  }
+
+  syncMemoryFill() {
+    const min = Number(this.memoryRange.min) || 0;
+    const max = Number(this.memoryRange.max) || 100;
+    const percent = ((Number(this.memoryRange.value) - min) / (max - min)) * 100;
+    this.memoryRange.style.setProperty('--fill', Math.max(0, Math.min(100, percent)).toFixed(2));
   }
 
   bindPersonalization() {
@@ -185,6 +193,7 @@ export class SettingsView {
     this.gameDirEcho.textContent = settings.gameDir || '—';
     this.memoryMb.value = settings.memoryMb || 4096;
     this.memoryRange.value = Math.min(16384, settings.memoryMb || 4096);
+    this.syncMemoryFill();
     document.getElementById('autoDownloadJava').checked = settings.autoDownloadJava !== false;
     this.javaMode.value = settings.autoJava === false ? 'manual' : 'auto';
     this.javaPath.value = settings.javaPath || '';

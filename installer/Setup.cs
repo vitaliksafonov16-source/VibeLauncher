@@ -22,10 +22,10 @@ using WPath = System.Windows.Shapes.Path;
 
 [assembly: AssemblyTitle("VibeLauncher Setup")]
 [assembly: AssemblyProduct("VibeLauncher")]
-[assembly: AssemblyDescription("VibeLauncher 5.0.0 Express Setup")]
+[assembly: AssemblyDescription("VibeLauncher 5.0.1 Express Setup")]
 [assembly: AssemblyCompany("VibeLauncher")]
-[assembly: AssemblyFileVersion("5.0.0.0")]
-[assembly: AssemblyVersion("5.0.0.0")]
+[assembly: AssemblyFileVersion("5.0.1.0")]
+[assembly: AssemblyVersion("5.0.1.0")]
 
 namespace VibeLauncherSetup
 {
@@ -86,7 +86,7 @@ namespace VibeLauncherSetup
         public SetupWindow()
         {
             installDir = defaultDir;
-            Title = "VibeLauncher Setup — 5.0.0 Express";
+            Title = "VibeLauncher Setup — 5.0.1 Express";
             Width = 1280;
             Height = 800;
             MinWidth = 1280;
@@ -292,7 +292,7 @@ namespace VibeLauncherSetup
             var brand = new Canvas { Width = 330, Height = 38 };
             var mark = Img("icon.png", 22, 22); Canvas.SetLeft(mark, 18); Canvas.SetTop(mark, 8); brand.Children.Add(mark);
             var name = T("VibeLauncher", 13, B("#E4D9FF")); Canvas.SetLeft(name, 44); Canvas.SetTop(name, 12); brand.Children.Add(name);
-            var edition = T("EXPRESS 5.0.0", 10, B("#857AA0"), null, "Consolas"); Canvas.SetLeft(edition, 171); Canvas.SetTop(edition, 14); brand.Children.Add(edition);
+            var edition = T("EXPRESS 5.0.1", 10, B("#857AA0"), null, "Consolas"); Canvas.SetLeft(edition, 171); Canvas.SetTop(edition, 14); brand.Children.Add(edition);
             grid.Children.Add(brand);
             var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             controls.Children.Add(WinButton("—", false, () => WindowState = WindowState.Minimized));
@@ -321,7 +321,7 @@ namespace VibeLauncherSetup
             var text = T("Все системы в порядке", 11, B("#C4B5FD"));
             text.Margin = new Thickness(11, 0, 0, 0);
             text.VerticalAlignment = VerticalAlignment.Center;
-            var version = T("5.0.0 express", 11, B("#C084FC"));
+            var version = T("5.0.1 express", 11, B("#C084FC"));
             version.HorizontalAlignment = HorizontalAlignment.Right;
             version.VerticalAlignment = VerticalAlignment.Center;
             version.Margin = new Thickness(0, 0, 18, 0);
@@ -354,7 +354,7 @@ namespace VibeLauncherSetup
             Canvas.SetLeft(sub, 56); Canvas.SetTop(sub, 356); canvas.Children.Add(sub);
 
             var chip = new Border { Width = 250, Height = 36, Background = B("#07040E"), BorderBrush = B("#2A2140"), BorderThickness = new Thickness(1) };
-            var inner = new Border { Margin = new Thickness(2), Background = B("#241A3D"), BorderBrush = B("#5B4B7A"), BorderThickness = new Thickness(1, 1, 0, 0), Child = T("5.0.0  express", 12, Accent2, null, "Consolas") };
+            var inner = new Border { Margin = new Thickness(2), Background = B("#241A3D"), BorderBrush = B("#5B4B7A"), BorderThickness = new Thickness(1, 1, 0, 0), Child = T("5.0.1  express", 12, Accent2, null, "Consolas") };
             ((TextBlock)inner.Child).Margin = new Thickness(14, 0, 0, 0);
             ((TextBlock)inner.Child).VerticalAlignment = VerticalAlignment.Center;
             chip.Child = inner;
@@ -736,7 +736,7 @@ namespace VibeLauncherSetup
                 RenderProgress(totalBytes, totalBytes, "resources.pak", 0, overall.Elapsed);
                 if (!silent) CreateShortcuts();
                 File.WriteAllText(IOPath.Combine(installDir, "VibeLauncher-setup.txt"),
-                    "VibeLauncher 5.0.0 Express" + Environment.NewLine +
+                    "VibeLauncher 5.0.1 Express" + Environment.NewLine +
                     "Установлено: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine +
                     "Папка: " + installDir + Environment.NewLine);
                 installed = true;

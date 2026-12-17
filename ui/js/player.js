@@ -35,6 +35,8 @@ export class MusicPlayer {
     this.volume = document.getElementById('playerVolume');
     this.current = document.getElementById('playerCurrent');
     this.duration = document.getElementById('playerDuration');
+    this.panel = document.getElementById('miniPlayer');
+    this.expand = document.getElementById('playerExpand');
     this.bind();
     this.load();
   }
@@ -46,6 +48,15 @@ export class MusicPlayer {
     document.getElementById('playerImport').addEventListener('click', () => this.importMusic());
     document.getElementById('playerFolder').addEventListener('click', () => call(vibe.music.openFolder()).catch((error) => this.notify(error.message, 'error')));
     document.getElementById('playerYandex').addEventListener('click', () => this.toggleYandex());
+    this.expand?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.panel?.classList.toggle('open');
+    });
+    document.addEventListener('click', (event) => {
+      if (!this.panel?.classList.contains('open')) return;
+      if (this.panel.contains(event.target)) return;
+      this.panel.classList.remove('open');
+    });
     this.audio.addEventListener('loadedmetadata', () => {
       this.duration.textContent = formatTime(this.audio.duration);
     });
@@ -59,12 +70,12 @@ export class MusicPlayer {
       this.syncVisualClock();
     });
     this.audio.addEventListener('play', () => {
-      this.toggle.textContent = '❚❚';
+      this.toggle.classList.add('is-playing');
       document.body.classList.add('music-playing');
       this.startVisuals();
     });
     this.audio.addEventListener('pause', () => {
-      this.toggle.textContent = '▶';
+      this.toggle.classList.remove('is-playing');
       // Switching to Yandex pauses the local element; the light show must keep
       // running for the system track in that case.
       if (this.mode === 'yandex') return;
@@ -102,6 +113,7 @@ export class MusicPlayer {
     if (!input) return;
     const value = Math.max(0, Math.min(100, Number(percent) || 0));
     input.style.setProperty('--fill', value.toFixed(2));
+    if (input === this.seek) this.panel?.style.setProperty('--fill', value.toFixed(2));
   }
 
   async load() {
@@ -370,7 +382,7 @@ export class MusicPlayer {
       this.title.textContent = 'Яндекс Музыка';
       this.artist.textContent = 'Нет активного трека';
       this.cover.textContent = 'Я';
-      this.toggle.textContent = '▶';
+      this.toggle.classList.remove('is-playing');
       this.current.textContent = '0:00';
       this.duration.textContent = '0:00';
       this.seek.value = '0';
@@ -383,7 +395,7 @@ export class MusicPlayer {
     this.artist.textContent = info.artist || (info.source ? 'Системная медиасессия' : 'Яндекс Музыка');
     this.cover.textContent = 'Я';
     const playing = String(info.status).toLowerCase() === 'playing';
-    this.toggle.textContent = playing ? '❚❚' : '▶';
+    this.toggle.classList.toggle('is-playing', playing);
     this.current.textContent = formatTime(info.position);
     this.duration.textContent = formatTime(info.duration);
     this.seek.value = info.duration > 0 ? String(Math.min(1000, Math.round((info.position / info.duration) * 1000))) : '0';
