@@ -215,7 +215,7 @@ function buildArguments({ details, gameDir, instanceDir = null, paths, memoryMb,
 }
 
 class LaunchManager {
-  constructor({ paths, versionManager, installManager, javaManager, http, logger, loaderManager, skinMod }) {
+  constructor({ paths, versionManager, installManager, javaManager, http, logger, loaderManager, skinMod, buildManager }) {
     this.paths = paths;
     this.versionManager = versionManager;
     this.installManager = installManager;
@@ -224,6 +224,7 @@ class LaunchManager {
     this.logger = logger;
     this.loaderManager = loaderManager;
     this.skinMod = skinMod;
+    this.buildManager = buildManager;
     this.running = null;
     this.onLog = null;
     this.onExit = null;
@@ -275,14 +276,16 @@ class LaunchManager {
   async launch({ versionId, gameDir, settings, account, onLog, onExit, onProgress }) {
     if (this.running) throw new Error('Minecraft уже запущен. Сначала закройте игру или нажмите «Остановить».');
     if (!account) throw new Error('Сначала войдите в аккаунт VibeLauncher или Ely.by.');
-    const baseDetails = await this.versionManager.getDetails(versionId, { gameDir });
+    const build = this.buildManager?.resolve(versionId, gameDir) || null;
+    const targetVersionId = build?.baseVersion || versionId;
+    const baseDetails = await this.versionManager.getDetails(targetVersionId, { gameDir });
     const fabric = this.loaderManager?.getFabric(versionId, gameDir);
     const forge = !fabric ? this.loaderManager?.getForge(versionId, gameDir) : null;
     const loader = fabric || forge;
     const details = loader ? this.loaderManager.mergeDetails(baseDetails, loader.profile) : baseDetails;
-    const status = this.installManager.getStatus(versionId, gameDir);
+    const status = this.installManager.getStatus(targetVersionId, gameDir);
     if (status.state !== 'installed') {
-      throw new Error(`Версия ${versionId} не установлена или повреждена. Нажмите «Установить».`);
+      throw new Error(`Версия ${targetVersionId} не установлена или повреждена. Нажмите «Установить».`);
     }
     const requiredMajor = this.versionManager.javaMajor(details);
     onProgress?.({ stage: 'java', message: `Поиск Java ${requiredMajor}+...`, percent: 0 });

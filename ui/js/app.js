@@ -417,7 +417,7 @@ async function boot() {
     });
     homeView = new HomeView(store, { openVersionModal, openDialog, navigate, openContent, notify });
     catalogView = new CatalogView(store, { openVersionModal, notify });
-    buildsView = new BuildsView(store, { navigate, openVersionModal });
+    buildsView = new BuildsView(store, { navigate, openVersionModal, notify });
     contentView = new ContentView({ notify, store });
     modrinthView = new ModrinthView({ store, notify });
     const handleLogout = async () => {

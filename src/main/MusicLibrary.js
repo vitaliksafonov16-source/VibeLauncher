@@ -91,21 +91,22 @@ class MusicLibrary {
     return { added, tracks: this.list() };
   }
 
-  async smtc(action = 'status', position = -1) {
+  async smtc(action = 'status', position = -1, source = '') {
     if (!fs.existsSync(this.smtcScript)) return { active: false };
     const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.smtcScript, '-Action', String(action || 'status')];
-    if (Number.isFinite(position) && position >= 0) args.push('-Position', String(Math.floor(position)));
+    if (Number.isFinite(position) && position >= 0) args.push('-Position', String(position));
+    if (source) args.push('-Source', String(source));
     try {
       const { stdout } = await execFileAsync('powershell.exe', args, {
         windowsHide: true,
-        timeout: 8000,
-        maxBuffer: 1024 * 1024,
+        timeout: 14000,
+        maxBuffer: 4 * 1024 * 1024,
       });
       const parsed = JSON.parse(stdout.trim());
       return parsed && typeof parsed === 'object' ? parsed : { active: false };
     } catch (error) {
       this.logger?.warn('music', 'SMTC helper failed', error.message);
-      return { active: false };
+      return { active: false, error: error.message };
     }
   }
 

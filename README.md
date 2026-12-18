@@ -2,7 +2,7 @@
   <img src="build/icon.png" width="96" alt="VibeLauncher">
 </p>
 
-<h1 align="center">VibeLauncher 5.0.1 «Express»</h1>
+<h1 align="center">VibeLauncher 5.1.0 «Express»</h1>
 
 <p align="center">
   <b>Твой мир. Совсем рядом.</b><br>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-5.0.1-a855f7?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-5.1.0-a855f7?style=flat-square">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4A7DB5?style=flat-square">
   <img alt="Electron" src="https://img.shields.io/badge/Electron-45.2.3-2B2E3A?style=flat-square">
   <img alt="Node" src="https://img.shields.io/badge/Node-22%2B-339933?style=flat-square">
@@ -26,6 +26,18 @@
     <img alt="GitHub" src="https://img.shields.io/badge/GitHub-Репозиторий-11140F?style=for-the-badge">
   </a>
 </p>
+
+---
+
+## 5.1.0 «Express» — обложки, Яндекс Музыка и отдельные сборки
+
+Плеер получил собственные пиксельные обложки и полноценный плейлист, Яндекс Музыка подхватывается из приложения и браузера, а сборки Modrinth и `.mrpack` стали отдельными запускаемыми версиями.
+
+- **Пиксельные обложки каждого трека.** Встроенные `Menu of Tomorrow`, `Nostalgic Digital Exploration` и `Interface Pulse` получили нарисованные 16×16 пиксель-арт сцены; для импортированных треков детерминированно генерируется уникальная сцена по названию и исполнителю (`ui/js/covers.mjs`). Обложка показывается в шапке и в раскрытой панели плеера.
+- **Плеер стал больше.** В раскрытой панели появились текущий трек с обложкой, выбор источника (локальная музыка / Яндекс Музыка), выбор сессии и кликабельный плейлист. Громкость и последний выбранный трек запоминаются между запусками. Эквалайзер в шапке реагирует на реальный спектр через Web Audio, а при недоступности анализа плавно пульсирует.
+- **Яндекс Музыка из приложения и браузера.** `resources/smtc.ps1` перечисляет все системные медиасессии Windows, пропускает собственную сессию лаунчера и выбирает приоритетную: Яндекс Музыку (desktop) или музыку в браузере. Название, исполнитель, позиция, статус, управление play/pause/next/prev/seek и обложка трека берутся из SMTC; для чтения обложки используется маленький закешированный C#-помощник, собираемый один раз при первом запросе.
+- **Сборки Modrinth и `.mrpack` — отдельные версии.** Установка сборки из Modrinth или импорт `.mrpack` создаёт самостоятельную запись в «Моих сборках» со своей папкой `instances/<buildId>`, базовой версией Minecraft и загрузчиком Fabric/Forge. Установка модов, Fabric API, Sodium/Iris и Forge идёт в выбранную сборку и не затрагивает остальные; для сборок с NeoForge/Quilt выводится понятное сообщение.
+- **Новый раздел Modrinth.** Поиск учитывает базовую версию и загрузчик выбранной сборки, а установка предлагает выбрать цель и показывает прогресс загрузки `.mrpack`.
 
 ---
 
@@ -211,7 +223,7 @@ npm run build:setup
 Новая версия:
 
 ```powershell
-npm run version:set -- 5.0.1
+npm run version:set -- 5.1.0
 npm run build
 npm run build:setup
 ```
@@ -256,11 +268,13 @@ instances/<version>/
 
 ---
 
-## Пакеты
+## Пакеты и отдельные сборки
 
-- `.mcpack` — ZIP с `mods/config/resourcepacks`; Bedrock-пак кладётся в resourcepacks.
-- `.mrpack` — читает `modrinth.index.json`, скачивает файлы и overrides.
-- Сборки из Modrinth — кнопка **«Установить»** в разделе **«Сборки»**.
+- `.mcpack` — ZIP с `mods/config/resourcepacks`; Bedrock-пак кладётся в resourcepacks выбранной сборки.
+- `.mrpack` — читает `modrinth.index.json`, скачивает файлы и overrides и создаёт **отдельную сборку** со своей базовой версией Minecraft, загрузчиком (Fabric/Forge) и папкой `instances/<buildId>`.
+- Сборки из Modrinth — кнопка **«Установить»** в разделе **Modrinth** (или «Установить сборку» в «Моих сборках»): сборка добавляется отдельной версией и запускается как обычная версия.
+- У каждой отдельной сборки свой `vibelauncher-build.json` и профиль загрузчика `vibelauncher-loader.json`; удаление сборки не затрагивает установленные версии Minecraft и другие сборки.
+- Старые папки `instances/packs/*` автоматически переносятся в новый формат при первом открытии списка сборок.
 
 ---
 
@@ -302,7 +316,7 @@ test/                   тесты
 Коротко:
 
 1. Собери новый Setup.
-2. Создай GitHub Release с тегом `v5.0.1`.
+2. Создай GitHub Release с тегом `v5.1.0`.
 3. Прикрепи `.exe` и `latest.json`.
 4. Укажи репозиторий в **Настройки → Загрузки**.
 
@@ -318,7 +332,7 @@ vitaliksafonov16-source/VibeLauncher
 npm test
 ```
 
-Покрыты аккаунты, хеши, сессии, Ely.by, Microsoft-последовательность, правила Minecraft, аргументы запуска, настройки, скины, аватар из скина, импорт пакетов и перенос Java-рантайма.
+Покрыты аккаунты, хеши, сессии, Ely.by, Microsoft-последовательность, правила Minecraft, аргументы запуска, настройки, скины, аватар из скина, импорт пакетов, отдельные сборки `.mrpack`/Modrinth, пиксельные обложки треков и перенос Java-рантайма.
 
 ---
 

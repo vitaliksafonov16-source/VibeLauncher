@@ -23,6 +23,10 @@ export class ContentView {
     this.path = document.getElementById('contentPath');
     this.count = document.getElementById('contentCount');
     this.note = document.getElementById('contentNote');
+    this.onProgress = null;
+    vibe.on('pack:progress', (data) => {
+      if (data?.source === 'file' && typeof this.onProgress === 'function') this.onProgress(data);
+    });
     this.bind();
     this.store?.subscribe((state) => {
       if (state.selectedId === this.versionId) return;
@@ -72,17 +76,31 @@ export class ContentView {
   }
 
   async importPack() {
-    if (!this.versionId) {
+    const selectedId = this.versionId || this.store?.get().selectedId || null;
+    const onProgress = (data) => {
+      if (!data?.message) return;
+      this.note.textContent = `${data.message}${Number.isFinite(Number(data.percent)) ? ` · ${Math.round(Number(data.percent))}%` : ''}`;
+    };
+    if (!selectedId) {
       this.notify('Сначала выберите установленную сборку', 'warn');
       return;
     }
+    this.onProgress = onProgress;
     try {
-      const result = await call(vibe.content.importPack({ versionId: this.versionId }));
+      const result = await call(vibe.content.importPack({ versionId: selectedId }));
       if (result?.cancelled) return;
+      if (result?.separate) {
+        const loader = result.loader && result.loader !== 'vanilla' ? ` · ${result.loader}` : '';
+        this.notify(`Сборка «${result.name}» добавлена отдельной версией: Minecraft ${result.baseVersion}${loader}`, 'info');
+        await this.store.loadVersions({ preferred: result.buildId || selectedId });
+        return;
+      }
       this.notify(`Пак «${result.name}» импортирован: файлов ${result.files}`, 'info');
       await this.refresh();
     } catch (error) {
       this.notify(error.message, 'error');
+    } finally {
+      this.onProgress = null;
     }
   }
 

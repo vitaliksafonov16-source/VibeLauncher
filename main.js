@@ -30,6 +30,8 @@ const { SkinModManager } = require('./src/main/SkinModManager');
 const { MusicLibrary } = require('./src/main/MusicLibrary');
 const { AccountSkinService } = require('./src/main/AccountSkinService');
 const { PackImporter } = require('./src/main/PackImporter');
+const { BuildManager } = require('./src/main/BuildManager');
+const { ModpackService } = require('./src/main/ModpackService');
 const { RecentSessionsManager } = require('./src/main/RecentSessionsManager');
 const { registerIpc } = require('./src/main/Ipc');
 const { REDIRECT_URI } = require('./src/main/auth/MicrosoftAuthProvider');
@@ -279,16 +281,18 @@ function createServices() {
   const download = new DownloadManager({ logger, http });
   const install = new InstallManager({ paths, versionManager: versions, downloadManager: download, http, db, logger });
   const modrinth = new ModrinthClient({ http, paths, logger });
-  const loaders = new LoaderManager({ paths, http, logger, installManager: install, modrinth, javaManager: java, versionManager: versions });
+  const buildManager = new BuildManager({ paths, logger, installManager: install });
+  const loaders = new LoaderManager({ paths, http, logger, installManager: install, modrinth, javaManager: java, versionManager: versions, buildManager });
   const skins = new SkinManager({ paths });
-  const skinMod = new SkinModManager({ paths, skins, loaders, installManager: install, logger, appRoot: app.getAppPath(), modrinth });
+  const skinMod = new SkinModManager({ paths, skins, loaders, installManager: install, logger, appRoot: app.getAppPath(), modrinth, buildManager });
   skinMod.syncQuickSkinLibrary();
   const music = new MusicLibrary({ paths, logger, appRoot: app.getAppPath() });
   const accountSkins = new AccountSkinService({ paths, http, logger, skins, skinMod, microsoft });
   const packImporter = new PackImporter({ paths, http, logger });
-  const launch = new LaunchManager({ paths, versionManager: versions, installManager: install, javaManager: java, http, logger, loaderManager: loaders, skinMod });
+  const modpackService = new ModpackService({ paths, logger, packImporter, buildManager, installManager: install, loaderManager: loaders, versionManager: versions, settings });
+  const launch = new LaunchManager({ paths, versionManager: versions, installManager: install, javaManager: java, http, logger, loaderManager: loaders, skinMod, buildManager });
 
-  return { paths, logger, db, http, accounts, elyby, microsoft, authProviders, settings, java, versions, download, install, launch, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, recentSessions, update };
+  return { paths, logger, db, http, accounts, elyby, microsoft, authProviders, settings, java, versions, download, install, launch, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, buildManager, modpackService, recentSessions, update };
 }
 
 async function startup() {

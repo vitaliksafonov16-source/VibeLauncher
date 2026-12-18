@@ -10,7 +10,7 @@ const { WINDOWS_ENV, evaluateRules, normalLibraryDownload } = require('./Minecra
 const FABRIC_META = 'https://meta.fabricmc.net/v2';
 
 class LoaderManager {
-  constructor({ paths, http, logger, installManager, modrinth, javaManager, versionManager }) {
+  constructor({ paths, http, logger, installManager, modrinth, javaManager, versionManager, buildManager }) {
     this.paths = paths;
     this.http = http;
     this.logger = logger;
@@ -18,6 +18,29 @@ class LoaderManager {
     this.modrinth = modrinth;
     this.javaManager = javaManager;
     this.versionManager = versionManager;
+    this.buildManager = buildManager;
+  }
+
+  buildLoaderFile(versionId, gameDir) {
+    return path.join(this.paths.instanceDir(versionId, gameDir), 'vibelauncher-loader.json');
+  }
+
+  readBuildLoader(versionId, gameDir) {
+    try {
+      const data = readJson(this.buildLoaderFile(versionId, gameDir), null);
+      return data?.profile ? data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  writeBuildLoader(versionId, gameDir, loader, loaderVersion, profile) {
+    writeJsonAtomic(this.buildLoaderFile(versionId, gameDir), {
+      loader,
+      loaderVersion,
+      profile,
+      installedAt: new Date().toISOString(),
+    });
   }
 
   marker(versionId, gameDir) {
@@ -29,6 +52,16 @@ class LoaderManager {
   }
 
   getForge(versionId, gameDir) {
+    const build = this.buildManager?.resolve(versionId, gameDir);
+    if (build) {
+      const embedded = this.readBuildLoader(versionId, gameDir);
+      if (embedded?.loader === 'forge') return { loaderVersion: embedded.loaderVersion, profile: embedded.profile, installedAt: embedded.installedAt };
+      if (build.loader !== 'forge') return null;
+      try {
+        const fallback = readJson(this.forgeMarker(build.baseVersion, gameDir), null);
+        return fallback?.profile && fallback?.loaderVersion ? fallback : null;
+      } catch { return null; }
+    }
     try {
       const data = readJson(this.forgeMarker(versionId, gameDir), null);
       return data?.profile && data?.loaderVersion ? data : null;
@@ -92,6 +125,7 @@ class LoaderManager {
   }
 
   async switchLoader({ versionId, gameDir, settings, target, acceptRemoval }) {
+    if (this.buildManager?.resolve(versionId, gameDir)) throw new Error('Загрузчик отдельной сборки задаётся её modpack-архивом.');
     if (!['fabric', 'forge', 'vanilla'].includes(target)) throw new Error('Неизвестный загрузчик.');
     const state = this.getState(versionId, gameDir);
     const incompatible = await this.analyzeMods(versionId, gameDir, target);
@@ -151,6 +185,16 @@ class LoaderManager {
   }
 
   getFabric(versionId, gameDir) {
+    const build = this.buildManager?.resolve(versionId, gameDir);
+    if (build) {
+      const embedded = this.readBuildLoader(versionId, gameDir);
+      if (embedded?.loader === 'fabric') return { loaderVersion: embedded.loaderVersion, profile: embedded.profile, installedAt: embedded.installedAt };
+      if (build.loader !== 'fabric') return null;
+      try {
+        const fallback = readJson(this.marker(build.baseVersion, gameDir), null);
+        return fallback?.profile && fallback?.loaderVersion ? fallback : null;
+      } catch { return null; }
+    }
     try {
       const data = readJson(this.marker(versionId, gameDir), null);
       return data?.profile && data?.loaderVersion ? data : null;
@@ -173,20 +217,32 @@ class LoaderManager {
     };
   }
 
-  async installFabric(versionId, gameDir, onProgress) {
-    const status = this.installManager.getStatus(versionId, gameDir);
+  async installFabric(versionId, gameDir, onProgress, options = {}) {
+    const build = this.buildManager?.resolve(versionId, gameDir) || null;
+    const targetId = build?.baseVersion || versionId;
+    const status = this.installManager.getStatus(targetId, gameDir);
     if (status.state !== 'installed') throw new Error('Сначала установите ванильную версию Minecraft.');
     onProgress?.({ stage: 'fabric', message: 'Получаем версии Fabric Loader…', percent: 0 });
-    const versions = await this.http.fetchJson(`${FABRIC_META}/versions/loader/${encodeURIComponent(versionId)}`, { timeoutMs: 20000 });
-    if (!Array.isArray(versions) || versions.length === 0) throw new Error(`Fabric Loader не поддерживает Minecraft ${versionId}.`);
-    const entry = versions.find((item) => item.loader?.stable) || versions[0];
-    const loaderVersion = entry.loader?.version;
-    if (!loaderVersion) throw new Error('Fabric Meta не вернул версию загрузчика.');
-    const profile = await this.http.fetchJson(
-      `${FABRIC_META}/versions/loader/${encodeURIComponent(versionId)}/${encodeURIComponent(loaderVersion)}/profile/json`,
-      { timeoutMs: 20000 },
-    );
-    if (!profile?.mainClass) throw new Error('Fabric Meta вернул некорректный профиль.');
+    let loaderVersion = options.loaderVersion || build?.loaderVersion || null;
+    let profile;
+    if (loaderVersion) {
+      profile = await this.http.fetchJson(
+        `${FABRIC_META}/versions/loader/${encodeURIComponent(targetId)}/${encodeURIComponent(loaderVersion)}/profile/json`,
+        { timeoutMs: 20000 },
+      );
+      if (!profile?.mainClass) throw new Error(`Fabric Loader ${loaderVersion} не найден для Minecraft ${targetId}.`);
+    } else {
+      const versions = await this.http.fetchJson(`${FABRIC_META}/versions/loader/${encodeURIComponent(targetId)}`, { timeoutMs: 20000 });
+      if (!Array.isArray(versions) || versions.length === 0) throw new Error(`Fabric Loader не поддерживает Minecraft ${targetId}.`);
+      const entry = versions.find((item) => item.loader?.stable) || versions[0];
+      loaderVersion = entry.loader?.version;
+      if (!loaderVersion) throw new Error('Fabric Meta не вернул версию загрузчика.');
+      profile = await this.http.fetchJson(
+        `${FABRIC_META}/versions/loader/${encodeURIComponent(targetId)}/${encodeURIComponent(loaderVersion)}/profile/json`,
+        { timeoutMs: 20000 },
+      );
+      if (!profile?.mainClass) throw new Error('Fabric Meta вернул некорректный профиль.');
+    }
     const libraries = (profile.libraries || []).filter((lib) => evaluateRules(lib.rules, WINDOWS_ENV));
     for (let index = 0; index < libraries.length; index++) {
       const lib = libraries[index];
@@ -197,32 +253,41 @@ class LoaderManager {
       onProgress?.({ stage: 'fabric', message: `Fabric: ${lib.name}`, percent: Math.round(((index + 1) / libraries.length) * 100) });
       await this.http.download(descriptor.url, destination, { sha1: descriptor.sha1, size: descriptor.size });
     }
-    writeJsonAtomic(this.marker(versionId, gameDir), {
-      loaderVersion,
-      installedAt: new Date().toISOString(),
-      profile,
-    });
-    this.logger?.info('fabric', `Installed Fabric Loader ${loaderVersion} for ${versionId}`);
+    if (build) {
+      this.writeBuildLoader(versionId, gameDir, 'fabric', loaderVersion, profile);
+    } else {
+      writeJsonAtomic(this.marker(targetId, gameDir), {
+        loaderVersion,
+        installedAt: new Date().toISOString(),
+        profile,
+      });
+    }
+    this.logger?.info('fabric', `Installed Fabric Loader ${loaderVersion} for ${versionId}${build ? ` (base ${targetId})` : ''}`);
     return { loaderVersion, profile };
   }
 
-  async installForge({ versionId, gameDir, settings, onProgress }) {
-    const status = this.installManager.getStatus(versionId, gameDir);
+  async installForge({ versionId, gameDir, settings, onProgress, forgeVersion: pinnedForge = null }) {
+    const build = this.buildManager?.resolve(versionId, gameDir) || null;
+    const targetId = build?.baseVersion || versionId;
+    const status = this.installManager.getStatus(targetId, gameDir);
     if (status.state !== 'installed') throw new Error('Сначала установите ванильную версию Minecraft.');
     onProgress?.({ stage: 'forge', message: 'Получаем версию Forge…', percent: 0 });
-    const promotions = await this.http.fetchJson('https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json', { timeoutMs: 20000 });
-    const promos = promotions?.promos || {};
-    const forgeVersion = promos[`${versionId}-recommended`] || promos[`${versionId}-latest`];
-    if (!forgeVersion) throw new Error(`Forge не поддерживает Minecraft ${versionId}.`);
+    let forgeVersion = pinnedForge || build?.loaderVersion || null;
+    if (!forgeVersion) {
+      const promotions = await this.http.fetchJson('https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json', { timeoutMs: 20000 });
+      const promos = promotions?.promos || {};
+      forgeVersion = promos[`${targetId}-recommended`] || promos[`${targetId}-latest`];
+      if (!forgeVersion) throw new Error(`Forge не поддерживает Minecraft ${targetId}.`);
+    }
     const cacheDir = path.join(this.paths.dataRoot, 'cache');
-    const installer = path.join(cacheDir, `forge-${versionId}-${forgeVersion}-installer.jar`);
+    const installer = path.join(cacheDir, `forge-${targetId}-${forgeVersion}-installer.jar`);
     ensureDir(cacheDir);
     if (!fs.existsSync(installer) || fs.statSync(installer).size < 1024) {
-      const url = `https://maven.minecraftforge.net/net/minecraftforge/forge/${versionId}-${forgeVersion}/forge-${versionId}-${forgeVersion}-installer.jar`;
+      const url = `https://maven.minecraftforge.net/net/minecraftforge/forge/${targetId}-${forgeVersion}/forge-${targetId}-${forgeVersion}-installer.jar`;
       onProgress?.({ stage: 'forge', message: `Скачиваем Forge ${forgeVersion}…`, percent: 2 });
       await this.http.download(url, installer, { timeoutMs: 60000 });
     }
-    const base = await this.versionManager.getDetails(versionId, { gameDir });
+    const base = await this.versionManager.getDetails(targetId, { gameDir });
     const requiredMajor = Math.max(8, this.versionManager.javaMajor(base));
     const java = await this.javaManager.resolve({ requiredMajor, settings });
     const profilesFile = path.join(gameDir, 'launcher_profiles.json');
@@ -243,27 +308,33 @@ class LoaderManager {
         else reject(new Error(`Установщик Forge завершился с кодом ${code}: ${output.slice(-500)}`));
       });
     });
-    const expected = `${versionId}-forge-${forgeVersion}`;
+    const expected = `${targetId}-forge-${forgeVersion}`;
     let profileFile = this.paths.versionJson(expected, gameDir);
     if (!fs.existsSync(profileFile)) {
       const versionsDir = this.paths.versionsDir(gameDir);
       const candidates = fs.existsSync(versionsDir)
-        ? fs.readdirSync(versionsDir).filter((name) => name.startsWith(`${versionId}-forge-`)).sort().reverse()
+        ? fs.readdirSync(versionsDir).filter((name) => name.startsWith(`${targetId}-forge-`)).sort().reverse()
         : [];
       if (!candidates.length) throw new Error('Forge установился, но профиль версии не найден.');
       profileFile = this.paths.versionJson(candidates[0], gameDir);
     }
     const profile = readJson(profileFile);
-    writeJsonAtomic(this.forgeMarker(versionId, gameDir), {
-      loaderVersion: forgeVersion,
-      installedAt: new Date().toISOString(),
-      profile,
-    });
-    this.logger?.info('forge', `Installed Forge ${forgeVersion} for ${versionId}`);
+    if (build) {
+      this.writeBuildLoader(versionId, gameDir, 'forge', forgeVersion, profile);
+    } else {
+      writeJsonAtomic(this.forgeMarker(targetId, gameDir), {
+        loaderVersion: forgeVersion,
+        installedAt: new Date().toISOString(),
+        profile,
+      });
+    }
+    this.logger?.info('forge', `Installed Forge ${forgeVersion} for ${versionId}${build ? ` (base ${targetId})` : ''}`);
     return { loaderVersion: forgeVersion, profile };
   }
 
   async installPerformance({ versionId, gameDir, onProgress }) {
+    const build = this.buildManager?.resolve(versionId, gameDir) || null;
+    const gameVersion = build?.baseVersion || versionId;
     const fabric = await this.installFabric(versionId, gameDir, onProgress);
     const projects = ['fabric-api', 'iris'];
     for (let index = 0; index < projects.length; index++) {
@@ -272,7 +343,7 @@ class LoaderManager {
         projectId: projects[index],
         versionId,
         target: 'mods',
-        gameVersion: versionId,
+        gameVersion,
         gameDir,
         loaders: ['fabric'],
       });

@@ -10,6 +10,7 @@ const EVENT_CHANNELS = new Set([
   'java:progress',
   'app:log',
   'auth:microsoft-progress',
+  'pack:progress',
 ]);
 
 function invoke(channel, payload) {
@@ -111,6 +112,10 @@ contextBridge.exposeInMainWorld('vibe', {
   packs: {
     list: () => invoke('packs:list'),
     open: (data) => invoke('packs:open', data),
+  },
+  builds: {
+    openFolder: (data) => invoke('builds:folder', data),
+    remove: (data) => invoke('builds:remove', data),
   },
   content: {
     scan: (data) => invoke('content:scan', data),

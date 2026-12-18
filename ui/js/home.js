@@ -63,7 +63,7 @@ export class HomeView {
     const info = this.store.get().appInfo;
     this.openDialog({
       eyebrow: 'ЧТО НОВОГО',
-      title: `VibeLauncher ${info?.version || '5.0.1'} Express`,
+      title: `VibeLauncher ${info?.version || '5.1.0'} Express`,
       body: info?.changelog || 'Новый интерфейс, ускорение и обновлённый мини-плеер.',
     });
   }
@@ -84,9 +84,10 @@ export class HomeView {
     if (!this.view?.classList.contains('active')) { this.dirty = true; return; }
     const entry = state.versions.find((version) => version.id === state.selectedId);
     const selected = entry || state.details;
-    const name = selected?.id || 'Версия не выбрана';
+    const name = entry?.kind === 'build' ? (entry.name || entry.id) : (selected?.id || 'Версия не выбрана');
     const type = state.typeLabel || selected?.typeLabel || selected?.type || '—';
     const date = state.releaseTime || selected?.releaseTime;
+    const isBuild = entry?.kind === 'build';
     const installed = state.status?.state === 'installed';
     const partial = state.status?.state === 'partial';
     const running = state.running;
@@ -96,12 +97,18 @@ export class HomeView {
     this.set('homeNick', nickname);
     this.set('homeBuildName', name);
     this.set('homeBuildMeta', selected
-      ? `${type} · ${formatDate(date)}${state.status?.installedAt ? ` · установлена ${formatDate(state.status.installedAt)}` : ''}`
+      ? isBuild
+        ? `${type} · база Minecraft ${entry.baseVersion}${entry.loader ? ` · ${entry.loader}` : ''}`
+        : `${type} · ${formatDate(date)}${state.status?.installedAt ? ` · установлена ${formatDate(state.status.installedAt)}` : ''}`
       : 'Откройте каталог версий');
     this.set('heroVersion', name);
     this.set('heroVersionType', selected ? `${type}${installed ? ' · готова' : ''}` : '—');
     document.getElementById('activeBuildName').textContent = name;
-    document.getElementById('activeBuildMeta').textContent = selected ? `${type} · ${state.javaMajor ? `Java ${state.javaMajor}` : 'Java —'}` : 'Откройте каталог';
+    document.getElementById('activeBuildMeta').textContent = selected
+      ? isBuild
+        ? `${type} · ${entry.loader || 'vanilla'} · Java ${state.javaMajor || '—'}`
+        : `${type} · ${state.javaMajor ? `Java ${state.javaMajor}` : 'Java —'}`
+      : 'Откройте каталог';
     document.getElementById('activeBuildDot').classList.toggle('ready', installed);
 
     const statusText = busy

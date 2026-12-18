@@ -45,6 +45,11 @@ The renderer has `nodeIntegration: false`, `contextIsolation: true`, a restricti
 | `LaunchManager` | Build JVM/game argv, spawn Java, stream logs, stop |
 | `MinecraftRules` | Mojang rule evaluation, Maven paths, native classification |
 | `Archive` | Traversal-safe ZIP extraction with optional flattening |
+| `PackImporter` | `.mcpack`/`.mrpack` overrides extraction; downloads `.mrpack` files from `modrinth.index.json` |
+| `BuildManager` | Separate Modrinth/`.mrpack` builds: slug allocation, manifests, legacy `instances/packs` migration, removal |
+| `ModpackService` | `.mrpack` index parsing (base version, Fabric/Forge/vanilla loader), installing a pack as its own build |
+| `LoaderManager` | Build-aware Fabric/Forge profiles and loader installation for normal versions and separate builds |
+| `MusicLibrary` | Built-in/imported local music and SMTC bridge for Yandex Music playback and artwork |
 | `Ipc` | Narrow, validated IPC API and error serialization |
 
 ## Account/session model

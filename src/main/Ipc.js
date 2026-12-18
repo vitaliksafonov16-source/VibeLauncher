@@ -35,7 +35,7 @@ function publicSkin(skin) {
 
 function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
   const {
-    paths, logger, accounts, elyby, microsoft, authProviders, versions, settings, install, launch, java, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, update, http,
+    paths, logger, accounts, elyby, microsoft, authProviders, versions, settings, install, launch, java, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, buildManager, modpackService, update, http,
     recentSessions,
   } = services;
 
@@ -232,7 +232,11 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     await shell.openExternal('https://music.yandex.ru/');
     return { ok: true };
   });
-  handle('music:smtc', async (_event, payload) => music.smtc(payload?.action || 'status', Number(payload?.position)));
+  handle('music:smtc', async (_event, payload) => music.smtc(
+    payload?.action || 'status',
+    payload?.position === undefined ? -1 : Number(payload.position),
+    String(payload?.source || ''),
+  ));
   handle('skins:account', async (_event, payload) => {
     const user = activeUser();
     if (!user) return { skin: null };
@@ -274,52 +278,89 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
   });
   handle('versions:list', async (_event, options) => {
     const data = await versions.load({ force: Boolean(options?.force) });
-    return { ...data, installedIds: install.listInstalled(settings.getGameDir()) };
+    const gameDir = settings.getGameDir();
+    const baseInstalled = install.listInstalled(gameDir);
+    const installed = new Set(baseInstalled);
+    const builds = buildManager.list(gameDir).map((build) => {
+      if (baseInstalled.includes(build.baseVersion)) installed.add(build.id);
+      return {
+        id: build.id,
+        kind: 'build',
+        type: 'modpack',
+        typeLabel: 'MODPACK',
+        name: build.name || build.id,
+        baseVersion: build.baseVersion,
+        loader: build.loader || 'vanilla',
+        loaderVersion: build.loaderVersion || null,
+        source: build.source || null,
+        projectId: build.projectId || null,
+        iconUrl: build.iconUrl || null,
+        createdAt: build.createdAt || null,
+        releaseTime: build.createdAt || null,
+        latestRelease: false,
+        latestSnapshot: false,
+        order: -1,
+      };
+    });
+    return { ...data, versions: [...builds, ...data.versions], installedIds: [...installed] };
   });
   handle('versions:details', async (_event, payload) => {
     const versionId = String(payload?.versionId || '');
     const gameDir = settings.getGameDir();
-    const details = await versions.getDetails(versionId, { gameDir, force: Boolean(payload?.force) });
-    const status = install.getStatus(versionId, gameDir);
+    const build = buildManager.resolve(versionId, gameDir);
+    const targetVersionId = build?.baseVersion || versionId;
+    const details = await versions.getDetails(targetVersionId, { gameDir, force: Boolean(payload?.force) });
+    const status = install.getStatus(targetVersionId, gameDir);
     const javaMajor = versions.javaMajor(details);
     return {
-      details,
+      details: build ? { ...details, baseVersion: build.baseVersion } : details,
       status,
       javaMajor,
       installedJava: null,
-      typeLabel: versions.normalizeType(details.type),
-      releaseTime: details.releaseTime || null,
+      typeLabel: build ? 'MODPACK' : versions.normalizeType(details.type),
+      releaseTime: build ? (build.createdAt || null) : (details.releaseTime || null),
+      build: build || null,
     };
   });
   handle('versions:status', async (_event, payload) => {
     const versionId = String(payload?.versionId || '');
+    const gameDir = settings.getGameDir();
+    const build = buildManager.resolve(versionId, gameDir);
+    if (build) return install.getStatus(build.baseVersion, gameDir);
     if (!versions.find(versionId)) throw new Error('Неизвестная версия.');
-    return install.getStatus(versionId, settings.getGameDir());
+    return install.getStatus(versionId, gameDir);
   });
 
   handle('install:start', async (event, payload) => {
     const versionId = String(payload?.versionId || '');
     if (!versionId) throw new InstallError('NO_VERSION', 'Версия не выбрана.');
     const gameDir = settings.getGameDir();
+    const build = buildManager.resolve(versionId, gameDir);
+    const targetVersionId = build?.baseVersion || versionId;
+    if (build && install.getStatus(targetVersionId, gameDir).state === 'installed') {
+      return { status: install.getStatus(targetVersionId, gameDir), baseVersion: targetVersionId, upToDate: true };
+    }
     const progress = (data) => {
       if (!event.sender.isDestroyed()) event.sender.send('install:progress', { versionId, ...data });
     };
     const result = await install.install({
-      versionId,
+      versionId: targetVersionId,
       gameDir,
       force: Boolean(payload?.force),
       onProgress: progress,
     });
     const { ok: _ok, ...rest } = result;
-    return { ...rest, status: install.getStatus(versionId, gameDir) };
+    return { ...rest, status: install.getStatus(targetVersionId, gameDir) };
   });
   handle('install:verify', async (event, payload) => {
     const versionId = String(payload?.versionId || '');
     const gameDir = settings.getGameDir();
+    const build = buildManager.resolve(versionId, gameDir);
+    const targetVersionId = build?.baseVersion || versionId;
     const progress = (data) => {
       if (!event.sender.isDestroyed()) event.sender.send('install:progress', { versionId, ...data });
     };
-    return install.verify({ versionId, gameDir, onProgress: progress });
+    return install.verify({ versionId: targetVersionId, gameDir, onProgress: progress });
   });
   handle('install:cancel', async () => {
     install.cancel();
@@ -590,72 +631,114 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     if (error) throw new Error(error);
     return { path: folder, versionId: versionId || null };
   });
-  handle('content:import-pack', async (_event, payload) => {
+  handle('content:import-pack', async (event, payload) => {
     const versionId = String(payload?.versionId || '');
-    if (!versionId) throw new Error('Сначала выберите установленную сборку.');
+    const gameDir = settings.getGameDir();
+    const selectedBuild = versionId ? buildManager.resolve(versionId, gameDir) : null;
     const result = await dialog.showOpenDialog(getWindow(), {
       title: 'Импорт .mcpack / .mrpack',
       properties: ['openFile'],
       filters: [{ name: 'Minecraft pack', extensions: ['mcpack', 'mrpack', 'zip'] }],
     });
     if (result.canceled || !result.filePaths.length) return { cancelled: true };
-    return packImporter.importFile(result.filePaths[0], { versionId, gameDir: settings.getGameDir() });
-  });
-  handle('modrinth:search', async (_event, payload) => modrinth.search(payload || {}));
-  handle('packs:list', async () => {
-    const root = path.join(paths.instancesDir(settings.getGameDir()), 'packs');
-    try {
-      await fs.promises.access(root);
-    } catch { return []; }
-    const packs = [];
-    let entries = [];
-    try { entries = await fs.promises.readdir(root, { withFileTypes: true }); } catch { return []; }
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const dir = path.join(root, entry.name);
-      try {
-        const text = await fs.promises.readFile(path.join(dir, 'pack.json'), 'utf8');
-        const meta = JSON.parse(text);
-        packs.push({ id: entry.name, path: dir, ...meta });
-      } catch {}
+    const file = result.filePaths[0];
+    if (modpackService.isMrpack(file)) {
+      return modpackService.importFile({
+        file,
+        gameDir,
+        fallbackVersionId: selectedBuild?.baseVersion || versionId,
+        source: 'mrpack',
+        onProgress: (data) => {
+          if (!event.sender.isDestroyed()) event.sender.send('pack:progress', { source: 'file', ...data });
+        },
+      });
     }
-    return packs;
+    if (!versionId) throw new Error('Сначала выберите установленную сборку.');
+    return packImporter.importFile(file, { versionId, gameDir });
+  });
+  handle('modrinth:search', async (_event, payload) => {
+    const gameDir = settings.getGameDir();
+    const versionId = String(payload?.versionId || '');
+    const gameVersion = String(payload?.gameVersion || '');
+    const build = (versionId && buildManager.resolve(versionId, gameDir))
+      || (gameVersion && buildManager.resolve(gameVersion, gameDir))
+      || null;
+    const loaders = build && ['fabric', 'forge'].includes(build.loader) && payload?.type === 'mods'
+      ? [build.loader]
+      : null;
+    return modrinth.search({
+      ...(payload || {}),
+      ...(build ? { gameVersion: build.baseVersion } : {}),
+      ...(loaders ? { loaders } : {}),
+    });
+  });
+  handle('packs:list', async () => {
+    const gameDir = settings.getGameDir();
+    return buildManager.list(gameDir).map((build) => ({
+      ...build,
+      path: paths.instanceDir(build.id, gameDir),
+    }));
   });
   handle('packs:open', async (_event, payload) => {
-    const dir = String(payload?.path || '');
-    const root = path.join(paths.instancesDir(settings.getGameDir()), 'packs');
-    if (!dir.startsWith(root + path.sep) || !fs.existsSync(dir)) throw new Error('Папка сборки не найдена.');
+    const gameDir = settings.getGameDir();
+    const buildId = String(payload?.buildId || '');
+    const dir = buildId ? buildManager.path(buildId, gameDir) : String(payload?.path || '');
+    const instancesRoot = paths.instancesDir(gameDir);
+    if (!dir || !dir.startsWith(instancesRoot + path.sep) || !fs.existsSync(dir)) throw new Error('Папка сборки не найдена.');
     const error = await shell.openPath(dir);
     if (error) throw new Error(error);
     return true;
   });
-  handle('modrinth:install-modpack', async (_event, payload) => {
-    const versionId = String(payload?.versionId || '');
-    if (!versionId) throw new Error('Сначала выберите установленную сборку.');
-    const projectId = String(payload?.projectId || '');
-    const versions = await modrinth.versions(projectId, versionId);
-    const version = versions.find((item) => (item.files || []).some((file) => /\.mrpack$/i.test(file.filename)));
-    const file = version?.files?.find((entry) => /\.mrpack$/i.test(entry.filename));
-    if (!file) throw new Error('У этой сборки нет .mrpack для выбранной версии.');
+  handle('builds:folder', async (_event, payload) => {
     const gameDir = settings.getGameDir();
-    const packId = `${projectId.replace(/[^A-Za-z0-9_.-]/g, '_')}-${Date.now()}`;
-    const packRoot = path.join(paths.instancesDir(gameDir), 'packs', packId);
-    fs.mkdirSync(packRoot, { recursive: true });
-    for (const folder of ['mods', 'shaderpacks', 'resourcepacks', 'saves', 'config', 'logs']) {
-      fs.mkdirSync(path.join(packRoot, folder), { recursive: true });
-    }
+    const buildId = String(payload?.buildId || '');
+    const dir = buildManager.path(buildId, gameDir);
+    if (!dir || !fs.existsSync(dir)) throw new Error('Отдельная сборка не найдена.');
+    const error = await shell.openPath(dir);
+    if (error) throw new Error(error);
+    return { path: dir };
+  });
+  handle('builds:remove', async (_event, payload) => {
+    const buildId = String(payload?.buildId || '');
+    if (!buildId) throw new Error('Не выбрана сборка.');
+    const gameDir = settings.getGameDir();
+    const build = buildManager.resolve(buildId, gameDir);
+    if (!build) throw new Error('Удалить можно только отдельную сборку (modpack).');
+    if (launch.running?.versionId === buildId) throw new Error('Сборка запущена. Закройте Minecraft перед удалением.');
+    return buildManager.remove(buildId, gameDir);
+  });
+  handle('modrinth:install-modpack', async (event, payload) => {
+    const requestedId = String(payload?.versionId || '');
+    if (!requestedId) throw new Error('Сначала выберите версию Minecraft или сборку.');
+    const projectId = String(payload?.projectId || '');
+    const gameDir = settings.getGameDir();
+    const selectedBuild = buildManager.resolve(requestedId, gameDir);
+    const baseVersion = selectedBuild?.baseVersion || requestedId;
+    const list = await modrinth.versions(projectId, baseVersion);
+    const supported = new Set(['fabric', 'forge', 'vanilla']);
+    const withPack = list.filter((item) => (item.files || []).some((file) => /\.mrpack$/i.test(file.filename)));
+    const version = withPack.find((item) => !Array.isArray(item.loaders)
+      || !item.loaders.length
+      || item.loaders.some((loader) => supported.has(loader)))
+      || withPack.find((item) => !Array.isArray(item.loaders) || !item.loaders.length)
+      || null;
+    const file = version?.files?.find((entry) => /\.mrpack$/i.test(entry.filename));
+    if (!file) throw new Error('У этой сборки нет .mrpack для выбранной версии Minecraft.');
     const temp = path.join(app.getPath('temp'), `vibe-modpack-${Date.now()}.mrpack`);
     try {
       await http.download(file.url, temp, { sha1: file.hashes?.sha1, size: file.size });
-      const result = await packImporter.importFile(temp, { versionId, gameDir, instanceDir: packRoot });
-      fs.writeFileSync(path.join(packRoot, 'pack.json'), JSON.stringify({
-        name: result.name,
-        baseVersion: versionId,
+      return await modpackService.importFile({
+        file: temp,
+        gameDir,
+        fallbackVersionId: baseVersion,
+        source: 'modrinth',
         projectId,
-        createdAt: new Date().toISOString(),
-        separate: true,
-      }, null, 2), 'utf8');
-      return { ...result, packPath: packRoot, baseVersion: versionId, separate: true };
+        modrinthVersionId: version.id || null,
+        iconUrl: payload?.iconUrl ? String(payload.iconUrl) : null,
+        onProgress: (data) => {
+          if (!event.sender.isDestroyed()) event.sender.send('pack:progress', { projectId, ...data });
+        },
+      });
     } finally {
       try { fs.rmSync(temp, { force: true }); } catch {}
     }
@@ -665,16 +748,19 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     if (!versionId) throw new Error('Сначала выберите версию Minecraft.');
     const target = String(payload?.target || 'mods');
     const gameDir = settings.getGameDir();
+    const build = buildManager.resolve(versionId, gameDir);
     let loaderFilter = null;
     if (target === 'mods') {
       if (loaders.getFabric(versionId, gameDir)) loaderFilter = ['fabric'];
       else if (loaders.getForge(versionId, gameDir)) loaderFilter = ['forge'];
+      else if (build?.loader === 'fabric') loaderFilter = ['fabric'];
+      else if (build?.loader === 'forge') loaderFilter = ['forge'];
     }
     return modrinth.install({
       projectId: String(payload?.projectId || ''),
       versionId,
       target,
-      gameVersion: versionId,
+      gameVersion: build?.baseVersion || versionId,
       gameDir,
       loaders: loaderFilter,
     });
@@ -720,7 +806,7 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
       'logs:list', 'logs:read', 'logs:openFolder',
       'app:openDataFolder', 'app:openPath', 'app:quit', 'app:version',
       'window:minimize', 'window:maximize', 'window:close', 'window:state',
-      'content:scan', 'content:open', 'content:import-pack', 'content:mods-toggle', 'content:mod-toggle', 'packs:list', 'packs:open', 'modrinth:search', 'modrinth:install', 'modrinth:install-modpack', 'loaders:performance', 'loaders:forge', 'loaders:state', 'loaders:switch',
+      'content:scan', 'content:open', 'content:import-pack', 'content:mods-toggle', 'content:mod-toggle', 'packs:list', 'packs:open', 'builds:folder', 'builds:remove', 'modrinth:search', 'modrinth:install', 'modrinth:install-modpack', 'loaders:performance', 'loaders:forge', 'loaders:state', 'loaders:switch',
     ]) {
       ipcMain.removeHandler(channel);
     }

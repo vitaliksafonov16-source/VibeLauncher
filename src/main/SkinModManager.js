@@ -7,7 +7,7 @@ const { ensureDir, readJson, writeJsonAtomic } = require('./Util');
 const JAR_NAME = 'CustomSkinLoader_Universal-15.1.jar';
 
 class SkinModManager {
-  constructor({ paths, skins, loaders, installManager, logger, appRoot, modrinth }) {
+  constructor({ paths, skins, loaders, installManager, logger, appRoot, modrinth, buildManager }) {
     this.paths = paths;
     this.skins = skins;
     this.loaders = loaders;
@@ -15,6 +15,7 @@ class SkinModManager {
     this.logger = logger;
     this.appRoot = appRoot;
     this.modrinth = modrinth;
+    this.buildManager = buildManager;
     this.jarSource = path.join(appRoot, 'resources', 'skinmod', JAR_NAME);
   }
 
@@ -79,7 +80,9 @@ class SkinModManager {
   async install({ versionId, gameDir, skinId, username, settings }) {
     if (!versionId) throw new Error('Сначала выберите установленную сборку.');
     if (!skinId) throw new Error('Не выбран скин.');
-    const status = this.installManager.getStatus(versionId, gameDir);
+    const build = this.buildManager?.resolve(versionId, gameDir) || null;
+    const baseVersion = build?.baseVersion || versionId;
+    const status = this.installManager.getStatus(baseVersion, gameDir);
     if (status.state !== 'installed') throw new Error('Сначала установите выбранную версию Minecraft.');
     const bytes = this.skins.read(skinId);
     if (!Buffer.isBuffer(bytes) || bytes.length === 0) throw new Error('Не удалось прочитать PNG-скин.');
@@ -107,7 +110,7 @@ class SkinModManager {
           projectId: 'quick-skin',
           versionId,
           target: 'mods',
-          gameVersion: versionId,
+          gameVersion: baseVersion,
           gameDir,
           loaders: ['fabric'],
         });

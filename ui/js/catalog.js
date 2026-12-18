@@ -101,11 +101,15 @@ export class CatalogView {
   filtered(state) {
     const query = this.search.value.trim().toLowerCase();
     const type = this.type.value;
-    return state.versions.filter((version) => {
+    return CatalogView.catalogVersions(state).filter((version) => {
       if (type !== 'all' && version.type !== type) return false;
-      if (query && !version.id.toLowerCase().includes(query)) return false;
+      if (query && !version.id.toLowerCase().includes(query) && !String(version.name || '').toLowerCase().includes(query)) return false;
       return true;
     });
+  }
+
+  static catalogVersions(state) {
+    return (state.versions || []).filter((version) => version.kind !== 'build');
   }
 
   render(state) {
@@ -122,7 +126,7 @@ export class CatalogView {
 
   renderList(state) {
     const filtered = this.filtered(state);
-    this.count.textContent = `${filtered.length} из ${state.versions.length}`;
+    this.count.textContent = `${filtered.length} из ${CatalogView.catalogVersions(state).length}`;
     const visible = filtered.slice(0, this.limit);
     const fragment = document.createDocumentFragment();
     for (const version of visible) {

@@ -38,11 +38,14 @@ class ModrinthClient {
     }
   }
 
-  async search({ query = '', type = 'mods', gameVersion = '', offset = 0, limit = 20 } = {}) {
+  async search({ query = '', type = 'mods', gameVersion = '', loaders = null, offset = 0, limit = 20 } = {}) {
     const projectType = TYPES[type];
     if (!projectType) throw new ModrinthError('BAD_TYPE', 'Неизвестный тип контента Modrinth.');
     const facets = [[`project_type:${projectType}`]];
     if (gameVersion) facets.push([`versions:${gameVersion}`]);
+    if (Array.isArray(loaders) && loaders.length) {
+      facets.push(loaders.map((loader) => `categories:${loader}`));
+    }
     const params = new URLSearchParams({
       query: String(query || '').trim(),
       limit: String(Math.min(50, Math.max(1, Number(limit) || 20))),
