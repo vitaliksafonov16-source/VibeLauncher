@@ -255,7 +255,7 @@ class JavaManager {
       }
     } catch {}
     const api = `https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse`;
-    const assets = await this.http.withRetry(`Adoptium JRE ${major}`, () => this.http.fetchJson(api, { timeoutMs: 30000 }), { retries: 2 });
+    const assets = await this.http.withRetry(`Adoptium JRE ${major}`, () => this.http.fetchJson(api, { timeoutMs: 45000 }), { retries: 4 });
     const pkg = Array.isArray(assets) && assets[0]?.binary?.package;
     if (!pkg?.link) throw new Error(`Adoptium не предложил JRE для Java ${major}.`);
     const downloadsDir = path.join(this.paths.runtimesDir, 'downloads');
@@ -270,7 +270,7 @@ class JavaManager {
     let lastEmit = 0;
     await this.http.download(pkg.link, zipFile, {
       size: pkg.size,
-      retries: 3,
+      retries: 5,
       onChunk: (chunk, received, expected) => {
         const now = Date.now();
         if (now - lastEmit < 200) return;

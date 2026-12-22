@@ -938,6 +938,11 @@ body.reduce-motion .hero-orb, body.reduce-motion .hero-cube { animation: none !i
 .auth-note { color: var(--muted); font-size: 10px; line-height: 1.5; margin-top: 10px; }
 .auth-hint, .auth-error, .auth-status { font-size: 10.5px; padding: 7px 9px; border: 2px solid var(--edge-2); background: var(--slot); }
 .auth-error { border-color: var(--red); color: #ffd5dd; }
+.auth-ms-help { margin-top: 10px; padding: 9px 10px; border: 2px dashed var(--edge-2); background: color-mix(in srgb, var(--accent) 6%, var(--slot)); }
+.auth-ms-help p { margin: 0 0 8px; font-size: 10px; line-height: 1.5; color: var(--muted); }
+.auth-ms-manual { display: flex; flex-direction: column; gap: 6px; }
+.auth-ms-manual .input { min-width: 0; font-family: var(--mono); font-size: 10px; }
+.auth-ms-manual .btn { width: 100%; }
 .auth-recent { margin-top: 12px; border-top: 2px solid var(--edge-2); padding-top: 10px; }
 .auth-recent-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
 .auth-recent-head b { font-family: var(--pixel); font-size: 14px; font-weight: 400; }
@@ -1222,3 +1227,89 @@ body.reduce-motion .onboarding-card, body.reduce-motion .command-box { animation
 }
 body.music-playing .player-visual i { opacity: 1; animation: none !important; }
 body.reduce-motion .player-visual i { transition: none; transform: scaleY(calc(0.2 + var(--eq, 0.16) * 0.45)); }
+
+/* 21. VivoAsst local assistant & music sources */
+.player-spotify { font-family: var(--mono) !important; font-weight: 700; color: #4ade80 !important; }
+.player-spotify.active { background: linear-gradient(180deg, #16a34a, #14532d) !important; color: #f0fdf4 !important; border-color: #4ade80 !important; }
+
+.vivo-layout {
+  display: grid; grid-template-columns: minmax(260px, 0.82fr) minmax(0, 1.5fr);
+  gap: 14px; align-items: start;
+}
+.vivo-model-panel, .vivo-builder { padding: 18px; min-width: 0; }
+.vivo-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.vivo-badge {
+  display: inline-flex; align-items: center; padding: 4px 7px; border: 2px solid var(--edge-2);
+  background: var(--slot); color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: 1.2px;
+}
+.vivo-badge.ready { border-color: #4ade80; color: #86efac; background: color-mix(in srgb, #22c55e 14%, var(--slot)); }
+.vivo-badge.busy { border-color: var(--accent-dark); color: var(--accent-bright); background: color-mix(in srgb, var(--accent) 16%, var(--slot)); }
+.vivo-badge.warn { border-color: #f59e0b; color: #fcd34d; background: color-mix(in srgb, #f59e0b 12%, var(--slot)); }
+.vivo-badge.error { border-color: #ef4444; color: #fca5a5; background: color-mix(in srgb, #ef4444 12%, var(--slot)); }
+.vivo-model-panel h2, .vivo-builder h2 { margin: 0 0 8px; font-family: var(--pixel); font-weight: 400; color: var(--text); line-height: 1.25; }
+.vivo-model-panel h2 { font-size: 19px; }
+.vivo-builder h2 { font-size: 22px; }
+.vivo-model-meta { margin: 0 0 6px; font-family: var(--mono); font-size: 10px; line-height: 1.55; color: var(--muted); }
+.vivo-progress { height: 12px; margin: 12px 0 8px; border: 2px solid var(--edge-2); background: var(--slot); padding: 2px; box-shadow: inset 0 2px 0 rgba(0,0,0,.4); }
+.vivo-progress i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, var(--accent-dark), var(--accent-bright)); transition: width .2s ease; }
+.vivo-status-text { margin: 0 0 12px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.vivo-facts { list-style: none; margin: 16px 0 0; padding: 12px 0 0; border-top: 2px solid var(--edge-2); display: flex; flex-direction: column; gap: 8px; }
+.vivo-facts li { position: relative; padding-left: 12px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.vivo-facts li::before { content: '▪'; position: absolute; left: 0; color: var(--accent-bright); }
+.vivo-facts b { color: var(--text); font-weight: 700; }
+.vivo-auto-hint { margin: 0 0 14px; padding: 9px 11px; border: 2px dashed var(--edge-2); background: color-mix(in srgb, var(--accent) 7%, var(--slot)); font-size: 11px; line-height: 1.5; color: var(--muted); }
+.vivo-controls { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(110px, .8fr) minmax(90px, .7fr); gap: 10px; }
+.vivo-controls .field { margin-bottom: 10px; min-width: 0; }
+.vivo-builder .field > span { display: block; margin-bottom: 5px; font-family: var(--mono); font-size: 9px; letter-spacing: 1px; color: var(--muted); }
+.vivo-builder .input { width: 100%; box-sizing: border-box; }
+.vivo-input { min-height: 148px; resize: vertical; padding: 10px; font-family: var(--mono); font-size: 12px; line-height: 1.55; color: var(--text); background: var(--slot); border: 2px solid var(--edge-2); border-radius: 0; outline: none; }
+.vivo-input:focus { border-color: var(--accent-dark); box-shadow: inset 0 2px 0 rgba(0,0,0,.4); }
+.vivo-input:disabled { opacity: .6; }
+.vivo-build-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.vivo-build-progress { flex: 1 1 160px; height: 12px; min-width: 120px; border: 2px solid var(--edge-2); background: var(--slot); padding: 2px; box-shadow: inset 0 2px 0 rgba(0,0,0,.4); }
+.vivo-build-progress i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, var(--accent-dark), var(--accent-bright)); transition: width .2s ease; }
+.vivo-build-status { flex: 1 1 100%; font-family: var(--mono); font-size: 10px; line-height: 1.5; color: var(--muted); }
+.vivo-result { margin-top: 14px; padding: 12px; border: 2px solid var(--edge-2); background: var(--slot); box-shadow: inset 0 2px 0 rgba(0,0,0,.35); }
+.vivo-result-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 8px; }
+.vivo-result-head strong { font-family: var(--pixel); font-weight: 400; font-size: 18px; color: var(--accent-bright); }
+.vivo-result-head span { font-family: var(--mono); font-size: 9px; color: var(--muted); }
+.vivo-result-list { margin: 0 0 10px; padding-left: 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 14px; font-size: 11px; color: var(--text); }
+.vivo-result-skipped { margin: 8px 0 10px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.vivo-result-skipped strong { color: #fcd34d; }
+.vivo-chat { grid-column: 1 / -1; padding: 18px; min-width: 0; }
+.vivo-chat-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; margin-bottom: 8px; }
+.vivo-chat-head h2 { margin: 0; font-family: var(--pixel); font-weight: 400; font-size: 22px; color: var(--text); line-height: 1.25; }
+.vivo-chat-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.vivo-chat-logs { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 2px solid var(--edge-2); background: var(--slot); font-family: var(--mono); font-size: 9px; letter-spacing: .5px; color: var(--muted); cursor: pointer; user-select: none; }
+.vivo-chat-logs input { accent-color: var(--accent); margin: 0; }
+.vivo-chat-hint { margin: 0 0 10px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.vivo-chat-suggest { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.vivo-chat-chip { padding: 6px 10px; border: 2px solid var(--edge-2); background: var(--slot); color: var(--accent-bright); font-family: var(--mono); font-size: 10px; cursor: pointer; box-shadow: inset 0 2px 0 rgba(255,255,255,.04), inset 0 -2px 0 rgba(0,0,0,.35); }
+.vivo-chat-chip:hover { border-color: var(--accent-dark); color: var(--text); }
+.vivo-chat-messages { display: flex; flex-direction: column; gap: 10px; min-height: 190px; max-height: 380px; overflow-y: auto; padding: 12px; border: 2px solid var(--edge-2); background: var(--bg-deep, #07040e); box-shadow: inset 0 2px 0 rgba(0,0,0,.45); }
+.vivo-chat-empty { margin: auto; padding: 24px 10px; text-align: center; font-family: var(--mono); font-size: 11px; line-height: 1.6; color: var(--dim, #857aa0); }
+.vivo-chat-msg { display: flex; flex-direction: column; gap: 4px; max-width: min(88%, 760px); }
+.vivo-chat-msg.user { align-self: flex-end; align-items: flex-end; }
+.vivo-chat-msg.assistant { align-self: flex-start; align-items: flex-start; }
+.vivo-chat-role { font-family: var(--mono); font-size: 8px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.vivo-chat-msg.user .vivo-chat-role { color: #fcd34d; }
+.vivo-chat-msg.assistant .vivo-chat-role { color: var(--accent-bright); }
+.vivo-chat-text { padding: 9px 11px; border: 2px solid var(--edge-2); background: var(--slot); font-size: 12px; line-height: 1.55; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: inset 0 2px 0 rgba(255,255,255,.03), inset 0 -2px 0 rgba(0,0,0,.3); }
+.vivo-chat-msg.user .vivo-chat-text { border-color: color-mix(in srgb, #f59e0b 45%, var(--edge-2)); background: color-mix(in srgb, #f59e0b 10%, var(--slot)); }
+.vivo-chat-msg.assistant .vivo-chat-text { border-color: color-mix(in srgb, var(--accent) 45%, var(--edge-2)); }
+.vivo-chat-msg.pending .vivo-chat-text { color: var(--muted); font-style: italic; }
+.vivo-chat-msg.error .vivo-chat-text { border-color: #ef4444; color: #fca5a5; }
+.vivo-chat-compose { display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; }
+.vivo-chat-input { flex: 1 1 auto; min-height: 58px; max-height: 160px; resize: vertical; padding: 10px; font-family: var(--mono); font-size: 12px; line-height: 1.5; color: var(--text); background: var(--slot); border: 2px solid var(--edge-2); border-radius: 0; outline: none; box-sizing: border-box; }
+.vivo-chat-input:focus { border-color: var(--accent-dark); }
+.vivo-chat-input:disabled { opacity: .6; }
+.vivo-chat-compose .btn { flex: 0 0 auto; min-height: 42px; }
+@media (max-width: 980px) {
+  .vivo-layout { grid-template-columns: 1fr; }
+  .vivo-controls { grid-template-columns: 1fr 1fr; }
+  .vivo-controls .field:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .vivo-controls { grid-template-columns: 1fr; }
+  .vivo-chat-compose { flex-direction: column; align-items: stretch; }
+}

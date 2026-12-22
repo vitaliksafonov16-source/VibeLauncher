@@ -91,11 +91,12 @@ class MusicLibrary {
     return { added, tracks: this.list() };
   }
 
-  async smtc(action = 'status', position = -1, source = '') {
+  async smtc(action = 'status', position = -1, source = '', group = '') {
     if (!fs.existsSync(this.smtcScript)) return { active: false };
     const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.smtcScript, '-Action', String(action || 'status')];
     if (Number.isFinite(position) && position >= 0) args.push('-Position', String(position));
     if (source) args.push('-Source', String(source));
+    if (group) args.push('-Group', String(group));
     try {
       const { stdout } = await execFileAsync('powershell.exe', args, {
         windowsHide: true,

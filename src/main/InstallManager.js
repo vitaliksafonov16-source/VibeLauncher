@@ -99,7 +99,7 @@ class InstallManager {
         sha1: assetIndex.sha1,
         size: assetIndex.size,
         signal: this.controller?.signal,
-        retries: 3,
+        retries: 5,
       });
     }
     const index = readJson(file);
@@ -176,7 +176,7 @@ class InstallManager {
       });
 
       await this.downloadManager.run(plan.tasks, {
-        concurrency: 8,
+        concurrency: 4,
         force,
         verifyHashes: true,
         signal: this.controller.signal,

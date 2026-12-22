@@ -33,8 +33,9 @@ const { PackImporter } = require('./src/main/PackImporter');
 const { BuildManager } = require('./src/main/BuildManager');
 const { ModpackService } = require('./src/main/ModpackService');
 const { RecentSessionsManager } = require('./src/main/RecentSessionsManager');
+const { VivoAsstManager } = require('./src/main/VivoAsstManager');
 const { registerIpc } = require('./src/main/Ipc');
-const { REDIRECT_URI } = require('./src/main/auth/MicrosoftAuthProvider');
+const { AUTH_PROTOCOL, registerWindowsProtocol, createAuthBridge } = require('./src/main/auth/AuthProtocol');
 
 app.setName(APP_NAME);
 app.setAppUserModelId('com.vibelauncher.launcher');
@@ -74,23 +75,50 @@ app.commandLine.appendSwitch('no-sandbox');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
-const AUTH_PROTOCOL = new URL(REDIRECT_URI).protocol.slice(0, -1);
-const pendingAuthUrls = [];
-for (const argument of process.argv) {
-  if (argument.startsWith(`${AUTH_PROTOCOL}://`)) pendingAuthUrls.push(argument);
-}
+let mainWindow = null;
+let services = null;
+let cleanupIpc = null;
+
+const authBridge = createAuthBridge({
+  getMicrosoft: () => services?.microsoft,
+  logger: {
+    info: (message) => services?.logger?.info('microsoft', message),
+    warn: (message) => services?.logger?.warn('microsoft', message),
+  },
+});
+authBridge.handleArgs(process.argv, 'argv');
 
 let authProtocolRegistered = false;
-try {
-  authProtocolRegistered = app.isPackaged
-    ? app.setAsDefaultProtocolClient(AUTH_PROTOCOL)
-    : app.setAsDefaultProtocolClient(AUTH_PROTOCOL, process.execPath, [path.resolve(process.argv[1] || '.')]);
-} catch {}
+let authProtocolError = '';
+function registerAuthProtocol() {
+  const appPath = path.resolve(process.argv[1] || '.');
+  try {
+    const ok = app.isPackaged
+      ? app.setAsDefaultProtocolClient(AUTH_PROTOCOL)
+      : app.setAsDefaultProtocolClient(AUTH_PROTOCOL, process.execPath, [appPath]);
+    if (ok) return true;
+    authProtocolError = 'setAsDefaultProtocolClient returned false';
+  } catch (error) {
+    authProtocolError = error.message;
+  }
+  // Some Windows setups reject Electron's registration helper even though
+  // HKCU is writable. Fall back to writing the URL handler directly so the
+  // browser callback always launches this executable.
+  if (process.platform === 'win32') {
+    try {
+      if (registerWindowsProtocol(AUTH_PROTOCOL, process.execPath, app.isPackaged ? [] : [appPath], {
+        onError: (message) => { authProtocolError = message; },
+      })) return true;
+    } catch (error) {
+      authProtocolError = error.message;
+    }
+  }
+  return false;
+}
 
 app.on('open-url', (event, url) => {
   event.preventDefault();
-  if (services?.microsoft?.handleRedirectUrl(url)) return;
-  pendingAuthUrls.push(url);
+  authBridge.enqueue(url, 'open-url');
 });
 
 function pickWritableDataRoot() {
@@ -129,10 +157,6 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 }
-
-let mainWindow = null;
-let services = null;
-let cleanupIpc = null;
 
 function createWindow() {
   const iconPath = path.join(__dirname, 'build', 'icon.png');
@@ -254,7 +278,7 @@ function createServices() {
     shell,
     protocolReady: () => authProtocolRegistered,
   });
-  if (!authProtocolRegistered) logger.warn('microsoft', 'Custom authentication URI registration failed.');
+  if (!authProtocolRegistered) logger.warn('microsoft', `Custom authentication URI registration failed.${authProtocolError ? ` (${authProtocolError})` : ''}`);
   const authProviders = new AuthProviderRegistry([
     new LocalVibeAuthProvider(accounts),
     microsoft,
@@ -290,12 +314,28 @@ function createServices() {
   const accountSkins = new AccountSkinService({ paths, http, logger, skins, skinMod, microsoft });
   const packImporter = new PackImporter({ paths, http, logger });
   const modpackService = new ModpackService({ paths, logger, packImporter, buildManager, installManager: install, loaderManager: loaders, versionManager: versions, settings });
+  const vivo = new VivoAsstManager({
+    paths,
+    logger,
+    http,
+    appRoot: app.getAppPath(),
+    modrinth,
+    buildManager,
+    loaders,
+    installManager: install,
+    versionManager: versions,
+    settings,
+  });
   const launch = new LaunchManager({ paths, versionManager: versions, installManager: install, javaManager: java, http, logger, loaderManager: loaders, skinMod, buildManager });
 
-  return { paths, logger, db, http, accounts, elyby, microsoft, authProviders, settings, java, versions, download, install, launch, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, buildManager, modpackService, recentSessions, update };
+  return { paths, logger, db, http, accounts, elyby, microsoft, authProviders, settings, java, versions, download, install, launch, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, buildManager, modpackService, vivo, recentSessions, update };
 }
 
 async function startup() {
+  // Register after Electron is ready: calling the Windows registration helper
+  // before app.whenReady() can fail and leave the protocol pointed at an old
+  // executable (for example, a previous portable copy).
+  authProtocolRegistered = registerAuthProtocol();
   services = createServices();
   app.setAboutPanelOptions({
     applicationName: APP_NAME,
@@ -325,7 +365,7 @@ async function startup() {
     services.recentSessions.record(restoredMicrosoft);
     services.logger.info('app', `Microsoft session restored for ${restoredMicrosoft.username}`);
   }
-  for (const url of pendingAuthUrls.splice(0)) services.microsoft.handleRedirectUrl(url);
+  authBridge.flush('startup-ready');
   cleanupIpc = registerIpc({ getWindow: () => mainWindow, services });
   createWindow();
   setTimeout(() => {
@@ -350,12 +390,7 @@ app.whenReady().then(startup).catch((error) => {
 });
 
 app.on('second-instance', (_event, commandLine) => {
-  for (const arg of commandLine || []) {
-    if (arg.startsWith(`${AUTH_PROTOCOL}://`)) {
-      if (services?.microsoft?.handleRedirectUrl(arg)) continue;
-      pendingAuthUrls.push(arg);
-    }
-  }
+  authBridge.handleArgs(commandLine, 'second-instance');
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();

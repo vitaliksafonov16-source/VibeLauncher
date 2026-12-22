@@ -3,7 +3,8 @@ import { coverForTrack, coverForSmtc } from './covers.mjs';
 
 const STORAGE_VOLUME = 'vibe.player.volume';
 const STORAGE_TRACK = 'vibe.player.track';
-const SOURCE_LABELS = { local: 'LOCAL', yandex: 'YANDEX' };
+const SOURCE_LABELS = { local: 'LOCAL', yandex: 'YANDEX', spotify: 'SPOTIFY', system: 'MEDIA' };
+const SERVICE_TITLES = { yandex: 'Яндекс Музыка', spotify: 'Spotify', '': 'Системная музыка' };
 
 function formatTime(value) {
   if (!Number.isFinite(value) || value < 0) return '0:00';
@@ -41,6 +42,8 @@ export class MusicPlayer {
     this.yandexTimer = null;
     this.yandexInfo = null;
     this.yandexSource = '';
+    this.yandexGroup = '';
+    this.sourceChoice = 'local';
     this.yandexThumb = '';
     this.yandexThumbKey = '';
     this.yandexFailures = 0;
@@ -102,15 +105,21 @@ export class MusicPlayer {
     this.sourceSelect = document.createElement('select');
     this.sourceSelect.className = 'player-source-select';
     this.sourceSelect.setAttribute('aria-label', 'Источник музыки');
-    const localOption = makeElement('option', '', 'Локальная музыка');
-    localOption.value = 'local';
-    const yandexOption = makeElement('option', '', 'Яндекс Музыка / браузер');
-    yandexOption.value = 'yandex';
-    this.sourceSelect.append(localOption, yandexOption);
+    const options = [
+      ['local', 'Локальная музыка'],
+      ['yandex', 'Яндекс Музыка'],
+      ['spotify', 'Spotify'],
+      ['system', 'Браузеры и другие плееры'],
+    ];
+    for (const [value, label] of options) {
+      const option = makeElement('option', '', label);
+      option.value = value;
+      this.sourceSelect.append(option);
+    }
 
     this.sessionSelect = document.createElement('select');
     this.sessionSelect.className = 'player-source-select player-session-select';
-    this.sessionSelect.setAttribute('aria-label', 'Сессия Яндекс Музыки');
+    this.sessionSelect.setAttribute('aria-label', 'Медиа-сессия');
     this.sessionSelect.hidden = true;
     sourceRow.append(this.sourceBadge, this.sourceSelect, this.sessionSelect);
 
@@ -129,13 +138,21 @@ export class MusicPlayer {
     document.getElementById('playerNext').addEventListener('click', () => this.mode === 'yandex' ? this.yandexAction('next') : this.step(1));
     document.getElementById('playerImport').addEventListener('click', () => this.importMusic());
     document.getElementById('playerFolder').addEventListener('click', () => call(vibe.music.openFolder()).catch((error) => this.notify(error.message, 'error')));
-    document.getElementById('playerYandex').addEventListener('click', () => this.toggleYandex());
+    document.getElementById('playerYandex').addEventListener('click', () => this.toggleService('yandex'));
+    document.getElementById('playerSpotify')?.addEventListener('click', () => this.toggleService('spotify'));
     this.sourceSelect?.addEventListener('change', () => {
-      if (this.sourceSelect.value === 'yandex') this.startYandex(this.yandexSource);
-      else this.stopYandex();
+      const value = this.sourceSelect.value;
+      if (value === 'local') {
+        this.stopYandex();
+        return;
+      }
+      this.yandexSource = '';
+      const group = value === 'yandex' ? 'yandex' : (value === 'spotify' ? 'spotify' : '');
+      this.startYandex('', group);
     });
     this.sessionSelect?.addEventListener('change', () => {
       this.yandexSource = this.sessionSelect.value || '';
+      this.yandexGroup = '';
       this.yandexThumb = '';
       this.yandexTick();
     });
@@ -149,8 +166,9 @@ export class MusicPlayer {
       }
       if (row.dataset.playerSession) {
         this.yandexSource = row.dataset.playerSession;
+        this.yandexGroup = '';
         this.yandexThumb = '';
-        if (this.mode !== 'yandex') this.startYandex(this.yandexSource);
+        if (this.mode !== 'yandex') this.startYandex(this.yandexSource, '');
         else this.yandexTick();
       }
     });
@@ -322,10 +340,22 @@ export class MusicPlayer {
   }
 
   setSourceBadge(mode, label = '') {
-    if (this.sourceBadge) this.sourceBadge.textContent = label || SOURCE_LABELS[mode] || 'LOCAL';
-    if (this.sourceSelect) this.sourceSelect.value = mode;
+    if (this.sourceBadge) this.sourceBadge.textContent = label || SOURCE_LABELS[this.sourceChoice] || 'LOCAL';
+    if (this.sourceSelect) this.sourceSelect.value = this.sourceChoice || (mode === 'local' ? 'local' : 'yandex');
     if (this.sessionSelect) this.sessionSelect.hidden = mode !== 'yandex';
     if (this.playlist) this.playlist.classList.toggle('is-yandex', mode === 'yandex');
+  }
+
+  badgeForSmtc(info) {
+    if (info?.group === 'spotify' || info?.sourceKind === 'spotify-desktop') return 'SPOTIFY';
+    if (info?.group === 'yandex' || (info?.sourceKind === 'browser' && info?.browserYandexHint)) return info.sourceKind === 'browser' ? 'YANDEX BROWSER' : 'YANDEX MUSIC';
+    if (info?.appLabel) return String(info.appLabel).toUpperCase();
+    if (info?.sourceKind === 'browser') return 'BROWSER';
+    return 'MEDIA';
+  }
+
+  externalTitle(group = this.yandexGroup) {
+    return SERVICE_TITLES[group] || SERVICE_TITLES[''];
   }
 
   renderPlaylist() {
@@ -334,7 +364,7 @@ export class MusicPlayer {
     if (this.mode === 'yandex') {
       const sessions = this.yandexInfo?.sessions || [];
       if (!this.yandexInfo?.active) {
-        this.playlist.append(makeElement('div', 'player-playlist-empty', 'Нет активной сессии Яндекс Музыки. Запустите трек в приложении или браузере.'));
+        this.playlist.append(makeElement('div', 'player-playlist-empty', 'Нет активной медиа-сессии. Запустите трек в Spotify, Яндекс Музыке, браузере или другом плеере.'));
         return;
       }
       const activeSource = this.yandexSource || this.yandexInfo.source;
@@ -409,6 +439,7 @@ export class MusicPlayer {
     this.artist.textContent = track.artist;
     const art = coverForTrack(track);
     this.setCover(art.dataUrl);
+    this.sourceChoice = 'local';
     this.setSourceBadge('local', 'LOCAL');
     this.duration.textContent = '0:00';
     this.current.textContent = '0:00';
@@ -625,14 +656,19 @@ export class MusicPlayer {
   }
 
   async toggleYandex() {
-    if (this.mode === 'yandex') {
+    await this.toggleService('yandex');
+  }
+
+  async toggleService(service) {
+    const group = service === 'spotify' ? 'spotify' : 'yandex';
+    if (this.mode === 'yandex' && this.yandexGroup === group && !this.yandexSource) {
       this.stopYandex();
       return;
     }
-    await this.startYandex(this.yandexSource);
+    await this.startYandex('', group);
   }
 
-  async startYandex(source = '') {
+  async startYandex(source = '', group = undefined) {
     if (this.mode === 'yandex' && source) {
       this.yandexSource = source;
       this.yandexThumb = '';
@@ -641,20 +677,30 @@ export class MusicPlayer {
     }
     this.audio.pause();
     this.mode = 'yandex';
+    if (group !== undefined) this.yandexGroup = group || '';
     this.yandexSource = source || '';
     this.yandexThumb = '';
-    document.getElementById('playerYandex').classList.add('active');
+    this.sourceChoice = this.yandexGroup === 'yandex' ? 'yandex' : (this.yandexGroup === 'spotify' ? 'spotify' : 'system');
+    for (const id of ['playerYandex', 'playerSpotify']) {
+      document.getElementById(id)?.classList.toggle('active', id === `player${this.yandexGroup === 'spotify' ? 'Spotify' : 'Yandex'}`);
+    }
     this.volume.disabled = true;
-    this.setSourceBadge('yandex');
+    this.setSourceBadge('yandex', SOURCE_LABELS[this.sourceChoice]);
     this.toggle.classList.remove('is-playing');
-    this.title.textContent = 'Яндекс Музыка';
-    this.artist.textContent = 'Ищем активную сессию…';
+    this.title.textContent = this.externalTitle();
+    this.artist.textContent = 'Ищем активную медиа-сессию…';
     this.setCover(coverForSmtc({}).dataUrl);
     this.renderPlaylist();
     const info = await this.yandexTick();
     if (!info?.active) {
-      this.notify('Яндекс Музыка не найдена — откройте приложение или вкладку с музыкой', 'warn');
-      await call(vibe.music.openYandex()).catch(() => {});
+      const service = this.yandexGroup;
+      const message = service === 'spotify'
+        ? 'Spotify не найден — откройте приложение или веб-плеер Spotify'
+        : service === 'yandex'
+          ? 'Яндекс Музыка не найдена — откройте приложение или вкладку с музыкой'
+          : 'Активная медиа-сессия не найдена — включите музыку в браузере или плеере';
+      this.notify(message, 'warn');
+      if (service) await call(vibe.music.openSource(service)).catch(() => {});
     }
     this.scheduleYandex();
   }
@@ -671,7 +717,7 @@ export class MusicPlayer {
       if (info === null) this.yandexFailures = (this.yandexFailures || 0) + 1;
       else this.yandexFailures = 0;
       if (this.yandexFailures >= 4) {
-        this.notify('Системная сессия Яндекс Музыки недоступна — плеер остановлен', 'warn');
+        this.notify('Системная медиа-сессия недоступна — плеер остановлен', 'warn');
         this.stopYandex();
         return;
       }
@@ -686,9 +732,12 @@ export class MusicPlayer {
     this.mode = 'local';
     this.yandexInfo = null;
     this.yandexSource = '';
+    this.yandexGroup = '';
     this.yandexThumb = '';
+    this.sourceChoice = 'local';
     this.visualSynthetic = false;
-    document.getElementById('playerYandex').classList.remove('active');
+    document.getElementById('playerYandex')?.classList.remove('active');
+    document.getElementById('playerSpotify')?.classList.remove('active');
     this.volume.disabled = false;
     document.body.classList.remove('music-playing');
     this.stopVisuals();
@@ -700,7 +749,7 @@ export class MusicPlayer {
 
   async yandexTick() {
     try {
-      const info = await call(vibe.music.smtc({ action: 'status', source: this.yandexSource }));
+      const info = await call(vibe.music.smtc({ action: 'status', source: this.yandexSource, group: this.yandexSource ? '' : this.yandexGroup }));
       this.yandexInfo = info;
       this.renderYandex(info);
       return info;
@@ -732,15 +781,15 @@ export class MusicPlayer {
 
   renderYandex(info) {
     if (!info?.active) {
-      this.title.textContent = 'Яндекс Музыка';
-      this.artist.textContent = 'Нет активной сессии';
+      this.title.textContent = this.externalTitle();
+      this.artist.textContent = 'Нет активной медиа-сессии';
       this.setCover(coverForSmtc({}).dataUrl);
       this.toggle.classList.remove('is-playing');
       this.current.textContent = '0:00';
       this.duration.textContent = '0:00';
       this.seek.value = '0';
       this.setFill(this.seek, 0);
-      this.setSourceBadge('yandex', 'YANDEX');
+      this.setSourceBadge('yandex', SOURCE_LABELS[this.sourceChoice] || 'MEDIA');
       this.populateSessions(info);
       this.renderPlaylist();
       document.body.classList.remove('music-playing');
@@ -748,7 +797,7 @@ export class MusicPlayer {
       this.setPlaybackState(false);
       return;
     }
-    this.title.textContent = info.title || 'Яндекс Музыка';
+    this.title.textContent = info.title || this.externalTitle();
     this.artist.textContent = info.artist || (info.appLabel ? `${info.appLabel} · системная сессия` : 'Системная сессия');
     const thumbKey = `${info.source || ''}|${info.title || ''}|${info.artist || ''}|${info.album || ''}`;
     if (thumbKey !== this.yandexThumbKey) {
@@ -760,14 +809,15 @@ export class MusicPlayer {
       ? { dataUrl: this.yandexThumb, kind: 'artwork' }
       : coverForSmtc(info);
     this.setCover(art.dataUrl);
-    this.setSourceBadge('yandex', info.sourceKind === 'browser' || /browser/i.test(info.source || '') ? 'YANDEX BROWSER' : 'YANDEX MUSIC');
+    const badge = this.badgeForSmtc(info);
+    this.setSourceBadge('yandex', badge);
     const playing = String(info.status).toLowerCase() === 'playing';
     this.toggle.classList.toggle('is-playing', playing);
     this.current.textContent = formatTime(info.position);
     this.duration.textContent = formatTime(info.duration);
     this.seek.value = info.duration > 0 ? String(Math.min(1000, Math.round((info.position / info.duration) * 1000))) : '0';
     this.setFill(this.seek, info.duration > 0 ? Math.min(100, (info.position / info.duration) * 100) : 0);
-    this.updateMediaMetadata(info.title || 'Яндекс Музыка', info.artist || info.appLabel || 'Yandex Music', art.dataUrl);
+    this.updateMediaMetadata(info.title || this.externalTitle(), info.artist || info.appLabel || 'System media', art.dataUrl);
     this.populateSessions(info);
     this.renderPlaylist();
     if (playing && this.mode === 'yandex') {
@@ -783,7 +833,7 @@ export class MusicPlayer {
 
   async yandexAction(action, position = -1) {
     try {
-      const info = await call(vibe.music.smtc({ action, position, source: this.yandexSource }));
+      const info = await call(vibe.music.smtc({ action, position, source: this.yandexSource, group: this.yandexSource ? '' : this.yandexGroup }));
       this.yandexInfo = info;
       this.renderYandex(info);
       if (this.mode === 'yandex') this.scheduleYandex();

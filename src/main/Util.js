@@ -139,6 +139,7 @@ module.exports = {
   readJson,
   writeJsonAtomic,
   writeFileAtomic,
+  replaceFileSync,
   sha1File,
   sha1Text,
   md5,

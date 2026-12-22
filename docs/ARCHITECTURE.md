@@ -11,6 +11,7 @@ Electron main process
   ├─ InstallManager
   ├─ JavaManager
   ├─ LaunchManager
+  ├─ VivoAsstManager / VivoPlanner
   └─ Ipc handlers
         ↕ contextBridge (preload.js)
 Renderer (sandboxed, no Node)
@@ -49,7 +50,10 @@ The renderer has `nodeIntegration: false`, `contextIsolation: true`, a restricti
 | `BuildManager` | Separate Modrinth/`.mrpack` builds: slug allocation, manifests, legacy `instances/packs` migration, removal |
 | `ModpackService` | `.mrpack` index parsing (base version, Fabric/Forge/vanilla loader), installing a pack as its own build |
 | `LoaderManager` | Build-aware Fabric/Forge profiles and loader installation for normal versions and separate builds |
-| `MusicLibrary` | Built-in/imported local music and SMTC bridge for Yandex Music playback and artwork |
+| `MusicLibrary` | Built-in/imported local music and generalized SMTC bridge for Spotify, Yandex Music, browsers and other Windows media sessions |
+| `auth/AuthProtocol` | Microsoft custom-protocol normalization, cold-start callback queue, Windows registration and HKCU fallback |
+| `VivoPlanner` | Unified input auto-detection, mod-list parsing, LLM prompt/JSON plan and chat prompt/cleanup |
+| `VivoAsstManager` | Optional llama.cpp/Qwen runtime status, resumable model download, plan/build and local chat with log context |
 | `Ipc` | Narrow, validated IPC API and error serialization |
 
 ## Account/session model
@@ -73,7 +77,7 @@ The renderer has `nodeIntegration: false`, `contextIsolation: true`, a restricti
    - allowed non-native libraries;
    - native classifiers (exact Windows x64);
    - all asset objects;
-4. Run the plan with 8 workers. For each file: size check, SHA-1 check, then skip or download atomically.
+4. Run the plan with 4 independent workers. For each file: size check, SHA-1 check, then skip or download to a stable `.part` with HTTP `Range` resume, idle timeout and retries; worker failures are aggregated without cancelling other files.
 5. Extract native jars into `versions/<id>/natives` (flat) and category subdirectories (`java`, `lwjgl`, `jna`, `netty`).
 6. Materialize `map_to_resources` / `virtual` assets.
 7. Write `vibelauncher-install.json`, which records hashes and file counts.
@@ -109,8 +113,8 @@ Every handler returns one of:
 { "ok": false, "error": { "code": "...", "message": "..." } }
 ```
 
-API groups: `auth`, `versions`, `install`, `launch`, `settings`, `logs`, `app`.
-Events: `install:progress`, `launch:progress`, `launch:log`, `launch:exit`, `java:progress`, `app:log`, `auth:microsoft-progress`.
+API groups: `auth`, `versions`, `install`, `launch`, `settings`, `logs`, `music`, `vivo`, `app`.
+Events: `install:progress`, `launch:progress`, `launch:log`, `launch:exit`, `java:progress`, `app:log`, `auth:microsoft-progress`, `pack:progress`, `vivo:progress`.
 
 ## UI modularity
 

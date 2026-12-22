@@ -33,9 +33,12 @@ function publicSkin(skin) {
   return { id, name, width, height, image, modifiedAt };
 }
 
-function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
+function registerIpc({ getWindow, services, ipcMain = electronIpcMain, shell: shellOverride = null }) {
+  // `shell` is injected in tests so external links and folder buttons can be
+  // verified without a real Electron runtime.
+  const shellApi = shellOverride || shell;
   const {
-    paths, logger, accounts, elyby, microsoft, authProviders, versions, settings, install, launch, java, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, buildManager, modpackService, update, http,
+    paths, logger, accounts, elyby, microsoft, authProviders, versions, settings, install, launch, java, modrinth, loaders, skins, skinMod, music, accountSkins, packImporter, buildManager, modpackService, vivo, update, http,
     recentSessions,
   } = services;
 
@@ -113,6 +116,10 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     return { user };
   });
   handle('auth:microsoft-cancel', async () => microsoft.cancel());
+  handle('auth:microsoft-callback', async (_event, payload) => {
+    const url = typeof payload === 'string' ? payload : payload?.url;
+    return microsoft.submitRedirectUrl(url);
+  });
   handle('auth:microsoft-logout', async () => microsoft.logout());
   handle('auth:microsoft-restore', async () => ({ user: await microsoft.restore() }));
   handle('auth:logout', async () => {
@@ -225,17 +232,33 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
   });
   handle('music:remove', async (_event, payload) => music.remove(payload?.id));
   handle('music:open-folder', async () => {
-    const error = await shell.openPath(music.musicDir);
+    const error = await shellApi.openPath(music.musicDir);
     return { ok: !error, error };
   });
   handle('music:open-yandex', async () => {
-    await shell.openExternal('https://music.yandex.ru/');
+    await shellApi.openExternal('https://music.yandex.ru/');
     return { ok: true };
+  });
+  const MUSIC_SOURCE_URLS = {
+    yandex: 'https://music.yandex.ru/',
+    spotify: 'https://open.spotify.com/',
+    youtube: 'https://music.youtube.com/',
+    soundcloud: 'https://soundcloud.com/',
+    vk: 'https://vk.com/music',
+    deezer: 'https://www.deezer.com/',
+  };
+  handle('music:open-source', async (_event, payload) => {
+    const source = String(payload?.source || '').trim().toLowerCase();
+    const url = MUSIC_SOURCE_URLS[source];
+    if (!url) throw new Error('Неизвестный музыкальный сервис.');
+    await shellApi.openExternal(url);
+    return { source, url };
   });
   handle('music:smtc', async (_event, payload) => music.smtc(
     payload?.action || 'status',
     payload?.position === undefined ? -1 : Number(payload.position),
     String(payload?.source || ''),
+    String(payload?.group || ''),
   ));
   handle('skins:account', async (_event, payload) => {
     const user = activeUser();
@@ -500,12 +523,12 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
   }));
   handle('logs:read', async (_event, payload) => logger.readGameLog(String(payload?.name || ''), 512 * 1024));
   handle('logs:openFolder', async () => {
-    const error = await shell.openPath(paths.logsDir);
+    const error = await shellApi.openPath(paths.logsDir);
     if (error) throw new Error(error);
     return { path: paths.logsDir };
   });
   handle('app:openDataFolder', async () => {
-    const error = await shell.openPath(paths.dataRoot);
+    const error = await shellApi.openPath(paths.dataRoot);
     if (error) throw new Error(error);
     return { path: paths.dataRoot };
   });
@@ -514,7 +537,7 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     const root = path.resolve(paths.dataRoot);
     if (target !== root && !target.startsWith(root + path.sep)) throw new Error('Открывать можно только файлы VibeLauncher.');
     if (!fs.existsSync(target)) throw new Error('Файл не найден.');
-    const error = await shell.openPath(target);
+    const error = await shellApi.openPath(target);
     if (error) throw new Error(error);
     return { path: target };
   });
@@ -627,7 +650,7 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     const instanceDir = versionId ? paths.ensureInstance(versionId, gameDir) : gameDir;
     const folder = type === 'game' ? instanceDir : path.join(instanceDir, type);
     fs.mkdirSync(folder, { recursive: true });
-    const error = await shell.openPath(folder);
+    const error = await shellApi.openPath(folder);
     if (error) throw new Error(error);
     return { path: folder, versionId: versionId || null };
   });
@@ -685,7 +708,7 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     const dir = buildId ? buildManager.path(buildId, gameDir) : String(payload?.path || '');
     const instancesRoot = paths.instancesDir(gameDir);
     if (!dir || !dir.startsWith(instancesRoot + path.sep) || !fs.existsSync(dir)) throw new Error('Папка сборки не найдена.');
-    const error = await shell.openPath(dir);
+    const error = await shellApi.openPath(dir);
     if (error) throw new Error(error);
     return true;
   });
@@ -694,7 +717,7 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
     const buildId = String(payload?.buildId || '');
     const dir = buildManager.path(buildId, gameDir);
     if (!dir || !fs.existsSync(dir)) throw new Error('Отдельная сборка не найдена.');
-    const error = await shell.openPath(dir);
+    const error = await shellApi.openPath(dir);
     if (error) throw new Error(error);
     return { path: dir };
   });
@@ -765,6 +788,28 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
       loaders: loaderFilter,
     });
   });
+  handle('vivo:status', async () => {
+    if (!vivo) throw new Error('VivoAsst недоступен в этой сборке.');
+    return vivo.status();
+  });
+  handle('vivo:download', async (event) => {
+    if (!vivo) throw new Error('VivoAsst недоступен в этой сборке.');
+    return vivo.downloadModel((data) => {
+      if (!event.sender.isDestroyed()) event.sender.send('vivo:progress', data);
+    });
+  });
+  handle('vivo:build', async (event, payload) => {
+    if (!vivo) throw new Error('VivoAsst недоступен в этой сборке.');
+    return vivo.build(payload || {}, (data) => {
+      if (!event.sender.isDestroyed()) event.sender.send('vivo:progress', data);
+    });
+  });
+  handle('vivo:chat', async (event, payload) => {
+    if (!vivo) throw new Error('VivoAsst недоступен в этой сборке.');
+    return vivo.chat(payload || {}, (data) => {
+      if (!event.sender.isDestroyed()) event.sender.send('vivo:progress', data);
+    });
+  });
   handle('loaders:performance', async (event, payload) => {
     const versionId = String(payload?.versionId || '');
     if (!versionId) throw new Error('Сначала выберите версию Minecraft.');
@@ -794,10 +839,11 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain }) {
   return () => {
     for (const channel of [
       'app:info', 'auth:session', 'auth:register', 'auth:login', 'auth:elyby-login', 'auth:microsoft-state',
-      'auth:microsoft-login', 'auth:microsoft-cancel', 'auth:microsoft-logout', 'auth:microsoft-restore',
+      'auth:microsoft-login', 'auth:microsoft-cancel', 'auth:microsoft-callback', 'auth:microsoft-logout', 'auth:microsoft-restore',
       'auth:logout', 'auth:accounts', 'auth:recent-sessions', 'auth:restore-provider', 'auth:providers',
       'skins:list', 'skins:import', 'skins:remove', 'skins:apply', 'skins:install-mod', 'skins:mod-status', 'skins:account', 'skins:account-avatar',
-      'music:list', 'music:import', 'music:remove', 'music:open-folder', 'music:open-yandex', 'music:smtc',
+      'music:list', 'music:import', 'music:remove', 'music:open-folder', 'music:open-yandex', 'music:open-source', 'music:smtc',
+      'vivo:status', 'vivo:download', 'vivo:build', 'vivo:chat',
       'versions:list', 'versions:details', 'versions:status',
       'install:start', 'install:verify', 'install:cancel',
       'launch:start', 'launch:stop', 'launch:state',

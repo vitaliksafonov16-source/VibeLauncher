@@ -30,6 +30,9 @@ export class AuthView {
     this.note = document.getElementById('authNote');
     this.statusBox = document.getElementById('authStatus');
     this.cancelButton = document.getElementById('authCancel');
+    this.msHelp = document.getElementById('authMsHelp');
+    this.msCallbackUrl = document.getElementById('authMsCallbackUrl');
+    this.msCallbackSubmit = document.getElementById('authMsCallbackSubmit');
     this.recent = document.getElementById('authRecent');
     this.recentList = document.getElementById('authRecentList');
 
@@ -40,6 +43,13 @@ export class AuthView {
     this.providerMicrosoft.addEventListener('click', () => this.setProvider('microsoft'));
     this.cancelButton.addEventListener('click', async () => {
       try { await call(vibe.auth.microsoftCancel()); } catch (error) { this.showError(error.message); }
+    });
+    this.msCallbackSubmit?.addEventListener('click', () => this.submitManualCallback());
+    this.msCallbackUrl?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        this.submitManualCallback();
+      }
     });
     this.form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -73,7 +83,13 @@ export class AuthView {
   setProvider(provider) {
     this.provider = ['elyby', 'microsoft'].includes(provider) ? provider : 'local';
     if (this.isEly() || this.isMicrosoft()) this.mode = 'login';
+    if (this.msCallbackUrl) this.msCallbackUrl.value = '';
     this.render();
+  }
+
+  updateMsHelp() {
+    this.msHelp?.classList.toggle('hidden', !this.isMicrosoft() || !this.busy);
+    if (this.msCallbackSubmit) this.msCallbackSubmit.disabled = !this.isMicrosoft() || !this.busy;
   }
 
   render() {
@@ -116,6 +132,7 @@ export class AuthView {
       : (microsoft ? 'Войти через Microsoft' : ely ? 'Войти через Ely.by' : register ? 'Создать аккаунт' : 'Войти');
     this.password.autocomplete = register ? 'new-password' : 'current-password';
     this.cancelButton.classList.toggle('hidden', !this.busy || !microsoft);
+    this.updateMsHelp();
     this.hideError();
   }
 
@@ -220,6 +237,7 @@ export class AuthView {
     this.providerEly.disabled = value;
     this.providerMicrosoft.disabled = value;
     this.cancelButton.classList.toggle('hidden', !value || !this.isMicrosoft());
+    this.updateMsHelp();
     const ely = this.isEly();
     const microsoft = this.isMicrosoft();
     const register = !ely && this.mode === 'register';
@@ -232,6 +250,7 @@ export class AuthView {
     if (this.busy) return;
     this.hideError();
     if (this.isMicrosoft()) {
+      if (this.msCallbackUrl) this.msCallbackUrl.value = '';
       this.setBusy(true);
       this.statusBox.textContent = 'Подключение к Microsoft…';
       this.statusBox.classList.remove('hidden');
@@ -275,6 +294,27 @@ export class AuthView {
       this.onError?.(error);
     } finally {
       this.setBusy(false);
+    }
+  }
+
+  async submitManualCallback() {
+    if (!this.busy || !this.isMicrosoft()) return;
+    const url = this.msCallbackUrl?.value.trim() || '';
+    if (!url) {
+      this.showError('Вставьте ссылку из адресной строки браузера.');
+      return;
+    }
+    this.hideError();
+    if (this.msCallbackSubmit) this.msCallbackSubmit.disabled = true;
+    try {
+      await call(vibe.auth.microsoftCallback({ url }));
+      this.statusBox.textContent = 'Ссылка Microsoft принята, завершаем вход…';
+      this.statusBox.classList.remove('hidden');
+      if (this.msCallbackUrl) this.msCallbackUrl.value = '';
+    } catch (error) {
+      this.showError(error.message);
+    } finally {
+      this.updateMsHelp();
     }
   }
 

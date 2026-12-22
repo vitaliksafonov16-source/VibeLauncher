@@ -481,6 +481,51 @@ test('skin upload reports HTTP failures without response bodies or credentials',
   );
 });
 
+test('Microsoft redirect callback accepts URL variants and pasted browser links', async () => {
+  const f = createProvider();
+  try {
+    const { provider } = f;
+    provider.pendingState = 'state-variant';
+    const pending = provider.waitForCallback();
+    const upper = REDIRECT_URI.replace('msal', 'MSAL').replace('://auth', '://AUTH/');
+    assert.equal(provider.handleRedirectUrl(`"${upper}?code=variant-code&state=state-variant"`), true);
+    assert.deepEqual(await pending, { code: 'variant-code', state: 'state-variant' });
+
+    await assert.rejects(
+      async () => provider.submitRedirectUrl(`${REDIRECT_URI}?code=late&state=x`),
+      (error) => error.code === 'MS_AUTH_NOT_PENDING',
+    );
+
+    provider.pendingState = 'state-manual';
+    const manualPending = provider.waitForCallback();
+    await assert.rejects(
+      async () => provider.submitRedirectUrl('https://example.com/?code=nope'),
+      (error) => error.code === 'MS_OAUTH_LINK',
+    );
+    await assert.rejects(
+      async () => provider.submitRedirectUrl('   '),
+      (error) => error.code === 'MS_OAUTH_LINK',
+    );
+    assert.deepEqual(
+      provider.submitRedirectUrl(`  ${REDIRECT_URI}?code=manual-code&state=state-manual  `),
+      { accepted: true },
+    );
+    assert.deepEqual(await manualPending, { code: 'manual-code', state: 'state-manual' });
+
+    provider.pendingState = 'state-bad';
+    const badPending = provider.waitForCallback();
+    assert.equal(provider.handleRedirectUrl(`${REDIRECT_URI}?code=evil&state=wrong-state`), true);
+    await assert.rejects(() => badPending, (error) => error.code === 'MS_INVALID_STATE');
+
+    provider.pendingState = 'state-denied';
+    const deniedPending = provider.waitForCallback();
+    assert.equal(provider.handleRedirectUrl(`${REDIRECT_URI}?error=access_denied&state=state-denied`), true);
+    await assert.rejects(() => deniedPending, (error) => error.code === 'MS_AUTH_CANCELLED');
+  } finally {
+    fs.rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
 test('Microsoft sign-in fails clearly when the custom URI handler is unavailable', async () => {
   const provider = new MicrosoftAuthProvider({ protocolReady: () => false });
   await assert.rejects(

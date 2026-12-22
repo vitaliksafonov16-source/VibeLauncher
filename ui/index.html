@@ -24,7 +24,7 @@
       <div id="bootHearts" class="hearts hearts-large" aria-label="Загрузка"></div>
       <div class="boot-meta"><span id="bootMessage">Подготовка лаунчера…</span><b id="bootPercent">0%</b></div>
     </div>
-    <div class="boot-footer">VIBELAUNCHER <span>·</span> 5.1.0 <span>·</span> EXPRESS</div>
+    <div class="boot-footer">VIBELAUNCHER <span>·</span> 5.5.0 <span>·</span> EXPRESS</div>
   </div>
 
   <div id="app" class="app">
@@ -36,7 +36,7 @@
         <span id="crumbSection">Главная</span>
         <span class="tb-sep">/</span>
         <b id="crumbPage">Обзор</b>
-        <span class="titlebar-build" id="titlebarBuild">v5.1.0 Express</span>
+        <span class="titlebar-build" id="titlebarBuild">v5.5.0 Express</span>
       </div>
       <label class="global-search" for="globalSearch">
         <svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h12v12H4zM6 6v8h8V6z"/><rect x="14" y="14" width="2" height="2"/><rect x="16" y="16" width="2" height="2"/><rect x="18" y="18" width="2" height="2"/></svg>
@@ -66,7 +66,8 @@
           <div class="player-extras">
             <button type="button" class="player-btn" id="playerImport" title="Добавить музыку" aria-label="Добавить музыку"><svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true"><rect x="10" y="4" width="4" height="16"/><rect x="4" y="10" width="16" height="4"/></svg></button>
             <button type="button" class="player-btn" id="playerFolder" title="Папка музыки" aria-label="Папка музыки"><svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 6h7l2 2h9v12H3z"/></svg></button>
-            <button type="button" class="player-btn player-yandex" id="playerYandex" title="Открыть Яндекс Музыку" aria-label="Яндекс Музыка">Я</button>
+            <button type="button" class="player-btn player-yandex" id="playerYandex" title="Яндекс Музыка" aria-label="Яндекс Музыка">Я</button>
+            <button type="button" class="player-btn player-spotify" id="playerSpotify" title="Spotify" aria-label="Spotify">S</button>
           </div>
         </div>
       </aside>
@@ -108,6 +109,10 @@
           <button type="button" class="nav-item" data-nav="modrinth">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 3h16v18H4zm3 4v10h10V7z"/><rect x="11" y="8" width="2" height="8"/><rect x="8" y="11" width="8" height="2"/></svg>
             <span>Modrinth</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="vivo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4v3h3v3h3v6h-3v3h-3v3h-4v-3H7v-3H4V9h3V6h3z"/><rect x="10" y="9" width="4" height="6"/></svg>
+            <span>VivoAsst</span>
           </button>
         </nav>
 
@@ -152,7 +157,7 @@
             <div class="home-main">
               <header class="home-head">
                 <div>
-                  <div class="eyebrow">VIBELAUNCHER 5.1.0 · EXPRESS</div>
+                  <div class="eyebrow">VIBELAUNCHER 5.5.0 · EXPRESS</div>
                   <h1>С возвращением, <span id="homeNick">гость</span></h1>
                   <p class="home-sub">Собери свой мир, подключи моды и запусти игру в один клик.</p>
                 </div>
@@ -256,7 +261,7 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4v2h2v2h2v6H6V7h2V5h2z"/><rect x="8" y="15" width="8" height="2"/><rect x="10" y="17" width="4" height="2"/></svg>
                   </span>
                   <strong>Что нового</strong>
-                  <small id="quickNewsSub">5.1.0 Express — пиксельные обложки, Яндекс Музыка и сборки Modrinth</small>
+                  <small id="quickNewsSub">5.5.0 Express — Spotify, другие источники музыки и VivoAsst</small>
                   <em>Читать новости →</em>
                 </button>
                 <button type="button" class="quick-card" id="quickModrinth">
@@ -452,6 +457,74 @@
           <div id="modrinthResults" class="modrinth-grid"></div>
         </section>
 
+        <section id="view-vivo" class="view" data-view="vivo">
+          <header class="page-head">
+            <div><div class="eyebrow">VIVOASST / ЛОКАЛЬНЫЙ OPEN-SOURCE ИИ</div><h1>VivoAsst</h1></div>
+            <button type="button" class="btn btn-secondary" id="vivoRefresh">Обновить статус</button>
+          </header>
+          <p class="page-sub">Локальный помощник собирает настоящие сборки по описанию или по списку модов: подбирает моды на Modrinth, ставит Fabric/Forge и создаёт отдельную сборку. Модель Qwen2.5-1.5B-Instruct работает на твоём ПК и не отправляет описания в облако; скачивается только по желанию (~1.1 ГБ).</p>
+          <div class="vivo-layout">
+            <aside class="stone-panel vivo-model-panel">
+              <div class="vivo-card-head"><span class="eyebrow">МОДЕЛЬ И ДВИЖОК</span><span id="vivoStatusBadge" class="vivo-badge">ПРОВЕРКА</span></div>
+              <h2 id="vivoModelName">Qwen2.5-1.5B-Instruct · Q4_K_M</h2>
+              <p id="vivoModelMeta" class="vivo-model-meta">1.5B параметров · 1.1 GB · лицензия Apache-2.0</p>
+              <p id="vivoRuntimeMeta" class="vivo-model-meta">Движок: llama.cpp (MIT)</p>
+              <div class="vivo-progress" aria-hidden="true"><i id="vivoProgressBar"></i></div>
+              <p id="vivoStatusText" class="vivo-status-text">Проверяем модель и движок…</p>
+              <button type="button" class="btn btn-play full" id="vivoDownload" hidden>Скачать модель (~1.1 ГБ)</button>
+              <ul class="vivo-facts">
+                <li><b>Qwen2.5-1.5B-Instruct</b> — открытая instruct-модель Alibaba Qwen, Apache-2.0.</li>
+                <li><b>Q4_K_M GGUF</b> — около 1.1 ГБ, запускается на CPU через llama.cpp.</li>
+                <li><b>Без облака</b> — описания и списки обрабатываются локально; в сеть уходят только запросы к Modrinth.</li>
+                <li><b>Один ввод</b> — описание сборки или список модов: VivoAsst сам определяет формат.</li>
+                <li><b>Чат с Виво</b> — разбор ошибок и логов, советы по модам и обсуждение Minecraft.</li>
+              </ul>
+            </aside>
+            <section class="stone-panel vivo-builder">
+              <div class="eyebrow">СБОРКА НОВОГО МОДПАКА</div>
+              <h2>Что будем собирать?</h2>
+              <p class="vivo-auto-hint">Одно поле для всего: опиши сборку словами или просто вставь список модов — VivoAsst сам поймёт формат. Список собирается даже без скачанной модели.</p>
+              <div class="vivo-controls">
+                <label class="field"><span>База Minecraft или сборка</span><select id="vivoTarget" class="input"><option value="">Нет установленных версий</option></select></label>
+                <label class="field"><span>Загрузчик</span><select id="vivoLoader" class="input"><option value="fabric">Fabric</option><option value="forge">Forge</option></select></label>
+                <label class="field vivo-count-field"><span>Модов (описание)</span><input id="vivoCount" class="input" type="number" min="2" max="12" value="8" /></label>
+              </div>
+              <label class="field"><span>Описание сборки или список модов</span><textarea id="vivoInput" class="input vivo-input" rows="7" spellcheck="false"></textarea></label>
+              <div class="vivo-build-actions">
+                <button type="button" class="btn btn-play" id="vivoGenerate" disabled>✦ Собрать сборку</button>
+                <div class="vivo-build-progress"><i id="vivoBuildBar"></i></div>
+                <span id="vivoBuildStatus" class="vivo-build-status">Проверяем доступные версии…</span>
+              </div>
+              <div id="vivoResult" class="vivo-result" hidden></div>
+            </section>
+            <section class="stone-panel vivo-chat">
+              <div class="vivo-chat-head">
+                <div>
+                  <div class="eyebrow">ЧАТ С ВИВО</div>
+                  <h2>Спроси Виво о Minecraft</h2>
+                </div>
+                <div class="vivo-chat-tools">
+                  <label class="vivo-chat-logs"><input type="checkbox" id="vivoChatLogs" checked /><span>Приложить логи</span></label>
+                  <button type="button" class="btn btn-secondary btn-small" id="vivoChatClear">Очистить</button>
+                </div>
+              </div>
+              <p class="vivo-chat-hint">Разбери ошибку из логов или просто поболтай: «Виво, расскажи о новостях в Minecraft», «Почему лагает сборка?», «Что нового в 1.21?». Всё работает локально.</p>
+              <div class="vivo-chat-suggest">
+                <button type="button" class="vivo-chat-chip" data-prompt="Виво, разбери ошибки из логов лаунчера и подскажи, что исправить.">Разобрать ошибки из логов</button>
+                <button type="button" class="vivo-chat-chip" data-prompt="Виво, расскажи о новостях и последних версиях Minecraft.">Новости Minecraft</button>
+                <button type="button" class="vivo-chat-chip" data-prompt="Виво, как поднять FPS в Minecraft и какие моды для оптимизации выбрать?">Как поднять FPS</button>
+              </div>
+              <div id="vivoChatMessages" class="vivo-chat-messages" aria-live="polite">
+                <div id="vivoChatEmpty" class="vivo-chat-empty">Виво готов ответить. Вопросы и ответы остаются на этом компьютере.</div>
+              </div>
+              <div class="vivo-chat-compose">
+                <textarea id="vivoChatInput" class="input vivo-chat-input" rows="2" placeholder="Например: Виво, разбери ошибку из логов или расскажи о новостях Minecraft…"></textarea>
+                <button type="button" class="btn btn-play" id="vivoChatSend" disabled>Отправить</button>
+              </div>
+            </section>
+          </div>
+        </section>
+
         <section id="view-skins" class="view" data-view="skins">
           <header class="page-head">
             <div><div class="eyebrow">ПЕРСОНАЛИЗАЦИЯ / MINECRAFT SKINS</div><h1>Твои скины</h1></div>
@@ -578,7 +651,7 @@
       </main>
     </div>
 
-    <footer class="statusbar"><span id="statusText">Готово</span><span id="statusRight">VibeLauncher · 5.1.0 Express</span></footer>
+    <footer class="statusbar"><span id="statusText">Готово</span><span id="statusRight">VibeLauncher · 5.5.0 Express</span></footer>
   </div>
 
   <div id="authOverlay" class="auth-overlay hidden">
@@ -589,7 +662,7 @@
         <div class="auth-logo"><img src="assets/logo.png" alt="" /></div>
         <div><div class="eyebrow" id="authEyebrow">VIBELAUNCHER / EXPRESS</div><h2 id="authHeading">С возвращением</h2><p id="authSubtitle">Выбери способ входа</p></div>
       </div>
-      <div class="auth-edition"><span>MINECRAFT LAUNCHER</span><b>EXPRESS 5.1.0</b></div>
+      <div class="auth-edition"><span>MINECRAFT LAUNCHER</span><b>EXPRESS 5.5.0</b></div>
       <div class="auth-providers" role="tablist" aria-label="Способ входа">
         <button type="button" class="auth-provider active" id="authProviderLocal">VibeLauncher</button>
         <button type="button" class="auth-provider" id="authProviderEly">Ely.by</button>
@@ -609,6 +682,13 @@
         <button id="authSubmit" class="btn btn-play full" type="submit">Войти</button>
         <button id="authCancel" class="btn btn-secondary full hidden" type="button">Отменить вход</button>
       </form>
+      <div id="authMsHelp" class="auth-ms-help hidden">
+        <p>Браузер не вернулся в лаунчер после вопроса «Открыть приложение?»? Скопируйте адрес из адресной строки браузера (он начинается с msal1169d87d-0ba9-4adb-bedc-38bc35d394ce://auth) и вставьте его сюда — вход завершится в этом окне.</p>
+        <div class="auth-ms-manual">
+          <input id="authMsCallbackUrl" class="input" type="text" spellcheck="false" autocomplete="off" placeholder="msal1169d87d-0ba9-4adb-bedc-38bc35d394ce://auth?code=...&state=..." />
+          <button id="authMsCallbackSubmit" class="btn btn-secondary btn-small" type="button">Завершить вход</button>
+        </div>
+      </div>
       <p class="auth-note" id="authNote">Аккаунты VibeLauncher независимы и не связаны с Microsoft. Для игры на серверах Ely.by лаунчер использует authlib-injector.</p>
       <section class="auth-recent hidden" id="authRecent">
         <div class="auth-recent-head"><span class="eyebrow">БЫСТРЫЙ ВХОД</span><b>Последние аккаунты</b></div>

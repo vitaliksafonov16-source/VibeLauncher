@@ -7,16 +7,16 @@ npm test
 node scripts\check-syntax.js
 ```
 
-`npm test` runs 12 Node tests in `test/`:
+`npm test` runs 109 Node tests in `test/` (Node's built-in test runner):
 
 - account registration, duplicate rejection, login failure, session restore/logout;
-- multiple accounts and input validation;
-- `scrypt` hash storage (plaintext is never stored);
-- offline UUID version/variant;
-- Mojang rule evaluation, version ranges, Maven paths, native classification;
-- launch argv for legacy, modern (1.20.4) and newest (26.3) manifests;
-- settings persistence in SQLite + `config/settings.json`;
-- invalid settings rejection.
+- multiple accounts, input validation, `scrypt` hashes, offline UUID version/variant;
+- Microsoft OAuth flow, callback URL variants, cold-start queue, protocol registration and manual callback paste;
+- Mojang rule evaluation, version ranges, Maven paths, native classification and launch argv;
+- settings persistence and validation, skins, `.mcpack`/`.mrpack`, separate Modrinth/Fabric/Forge builds;
+- generalized music sources/SMTC and the player UI contract;
+- VivoAsst input auto-detection, planner/prompt/chat helpers, log/crash-report context, model download failures and build rollback;
+- resumable `HttpClient` downloads (`Range`, stalls, size/SHA-1) and `DownloadManager` per-file failure isolation.
 
 ## Real install / verify / launch
 

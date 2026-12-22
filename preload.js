@@ -11,6 +11,7 @@ const EVENT_CHANNELS = new Set([
   'app:log',
   'auth:microsoft-progress',
   'pack:progress',
+  'vivo:progress',
 ]);
 
 function invoke(channel, payload) {
@@ -37,6 +38,7 @@ contextBridge.exposeInMainWorld('vibe', {
     microsoftState: () => invoke('auth:microsoft-state'),
     microsoftLogin: () => invoke('auth:microsoft-login'),
     microsoftCancel: () => invoke('auth:microsoft-cancel'),
+    microsoftCallback: (data) => invoke('auth:microsoft-callback', data),
     microsoftLogout: () => invoke('auth:microsoft-logout'),
     microsoftRestore: () => invoke('auth:microsoft-restore'),
     logout: () => invoke('auth:logout'),
@@ -61,6 +63,7 @@ contextBridge.exposeInMainWorld('vibe', {
     remove: (id) => invoke('music:remove', { id }),
     openFolder: () => invoke('music:open-folder'),
     openYandex: () => invoke('music:open-yandex'),
+    openSource: (source) => invoke('music:open-source', { source }),
     smtc: (data) => invoke('music:smtc', data),
   },
   versions: {
@@ -128,6 +131,12 @@ contextBridge.exposeInMainWorld('vibe', {
     search: (data) => invoke('modrinth:search', data),
     install: (data) => invoke('modrinth:install', data),
     installModpack: (data) => invoke('modrinth:install-modpack', data),
+  },
+  vivo: {
+    status: () => invoke('vivo:status'),
+    download: () => invoke('vivo:download'),
+    build: (data) => invoke('vivo:build', data),
+    chat: (data) => invoke('vivo:chat', data),
   },
   loaders: {
     performance: (data) => invoke('loaders:performance', data),

@@ -3,9 +3,10 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { AuthProvider, AuthProviderError } = require('./AuthProvider');
+const { AUTH_PROTOCOL, normalizeAuthUrl, parseAuthUrl } = require('./AuthProtocol');
 
 const CLIENT_ID = '1169d87d-0ba9-4adb-bedc-38bc35d394ce';
-const REDIRECT_URI = 'msal1169d87d-0ba9-4adb-bedc-38bc35d394ce://auth';
+const REDIRECT_URI = `${AUTH_PROTOCOL}://auth`;
 const SCOPES = ['XboxLive.signin', 'offline_access'];
 const CALLBACK_TIMEOUT_MS = 5 * 60 * 1000;
 const PROFILE_URL = 'https://api.minecraftservices.com/minecraft/profile';
@@ -365,9 +366,8 @@ class MicrosoftAuthProvider extends AuthProvider {
 
   handleRedirectUrl(rawUrl) {
     if (!this.pending || typeof rawUrl !== 'string') return false;
-    let url;
-    try { url = new URL(rawUrl); } catch { return false; }
-    if (url.protocol !== 'msal1169d87d-0ba9-4adb-bedc-38bc35d394ce:' || url.hostname !== 'auth') return false;
+    const url = parseAuthUrl(rawUrl);
+    if (!url) return false;
     const params = new URLSearchParams(url.search);
     const returnedState = params.get('state');
     if (!returnedState || returnedState !== this.pending.state) {
@@ -391,6 +391,23 @@ class MicrosoftAuthProvider extends AuthProvider {
     }
     this.pending.resolve({ code, state: returnedState });
     return true;
+  }
+
+  submitRedirectUrl(rawUrl) {
+    if (!this.pending) {
+      throw providerError('MS_AUTH_NOT_PENDING', 'Вход Microsoft сейчас не ожидает подтверждения. Нажмите «Войти через Microsoft» заново.');
+    }
+    const normalized = normalizeAuthUrl(rawUrl);
+    if (!normalized) {
+      throw providerError(
+        'MS_OAUTH_LINK',
+        `Это не ссылка возврата Microsoft. Скопируйте адрес из адресной строки браузера, начинающийся с ${AUTH_PROTOCOL}://auth`,
+      );
+    }
+    if (!this.handleRedirectUrl(normalized)) {
+      throw providerError('MS_OAUTH_LINK', 'Не удалось распознать ссылку возврата Microsoft. Скопируйте полный адрес из адресной строки браузера.');
+    }
+    return { accepted: true };
   }
 
   cancel() {
@@ -786,6 +803,7 @@ module.exports = {
   MicrosoftAuthProvider,
   CLIENT_ID,
   REDIRECT_URI,
+  AUTH_PROTOCOL,
   SCOPES,
   dashedUuid,
 };

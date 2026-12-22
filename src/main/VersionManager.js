@@ -78,8 +78,8 @@ class VersionManager {
   async fetchManifest() {
     const manifest = await this.http.withRetry(
       'version manifest',
-      () => this.http.fetchJson(MANIFEST_URL, { timeoutMs: 30000 }),
-      { retries: 2 },
+      () => this.http.fetchJson(MANIFEST_URL, { timeoutMs: 45000 }),
+      { retries: 4 },
     );
     if (!manifest || !Array.isArray(manifest.versions)) throw new Error('Mojang manifest has no versions array');
     return manifest;
@@ -156,7 +156,11 @@ class VersionManager {
         this.logger.warn('versions', `Cached metadata for ${versionId} is broken: ${error.message}`);
       }
     }
-    const details = await this.http.withRetry(`metadata ${versionId}`, () => this.http.fetchJson(entry.url), { retries: 2 });
+    const details = await this.http.withRetry(
+      `metadata ${versionId}`,
+      () => this.http.fetchJson(entry.url, { timeoutMs: 45000 }),
+      { retries: 4 },
+    );
     if (!details || details.id !== versionId) {
       throw new Error(`Mojang вернул некорректные метаданные для ${versionId}.`);
     }

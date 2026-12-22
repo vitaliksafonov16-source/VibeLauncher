@@ -6,6 +6,7 @@ import { CatalogView } from './catalog.js';
 import { BuildsView } from './builds.js';
 import { ContentView } from './content.js';
 import { ModrinthView } from './modrinth.js';
+import { VivoView } from './vivo.js';
 import { SettingsView } from './settings.js';
 import { LogsView } from './logs.js';
 import { SkinView } from './skins.js';
@@ -23,6 +24,7 @@ const VIEW_CRUMBS = {
   content: ['Главная', 'Контент'],
   skins: ['Главная', 'Скины'],
   modrinth: ['Главная', 'Modrinth'],
+  vivo: ['Главная', 'VivoAsst'],
   console: ['Главная', 'Консоль'],
   settings: ['Главная', 'Настройки'],
 };
@@ -248,6 +250,7 @@ function setupCommandPalette({ navigate, store, settingsView, notify }) {
     ['Контент', 'content', () => navigate('content')],
     ['Скины', 'skins', () => navigate('skins')],
     ['Modrinth', 'modrinth', () => navigate('modrinth')],
+    ['VivoAsst — ИИ-помощник', 'vivo', () => navigate('vivo')],
     ['Настройки', 'settings', () => navigate('settings')],
     ['Консоль', 'console', () => navigate('console')],
     ['Проверить обновление', 'update', async () => {
@@ -347,6 +350,7 @@ async function boot() {
   let buildsView;
   let contentView;
   let modrinthView;
+  let vivoView;
   let settingsView;
   let logsView;
   let skinsView;
@@ -365,6 +369,7 @@ async function boot() {
     if (name === 'content') contentView?.show();
     if (name === 'builds') buildsView?.show();
     if (name === 'modrinth') modrinthView?.show();
+    if (name === 'vivo') vivoView?.show();
     if (name === 'skins') skinsView?.show();
     if (name === 'settings') {
       settingsView?.apply(store.get().settings, store.get().appInfo);
@@ -420,6 +425,7 @@ async function boot() {
     buildsView = new BuildsView(store, { navigate, openVersionModal, notify });
     contentView = new ContentView({ notify, store });
     modrinthView = new ModrinthView({ store, notify });
+    vivoView = new VivoView({ store, notify, navigate });
     const handleLogout = async () => {
       try {
         await call(vibe.auth.logout());
@@ -571,7 +577,7 @@ async function boot() {
   }
 
   // Keep references alive for event handlers and future view refreshes.
-  window.__vibe = { store, authView, homeView, catalogView, buildsView, contentView, modrinthView, settingsView, logsView, skinsView, navigate, openVersionModal, openContent };
+  window.__vibe = { store, authView, homeView, catalogView, buildsView, contentView, modrinthView, vivoView, settingsView, logsView, skinsView, navigate, openVersionModal, openContent };
 }
 
 document.addEventListener('keydown', (event) => {

@@ -24,7 +24,7 @@ class DownloadManager {
     }
   }
 
-  async run(tasks, { concurrency = 6, force = false, verifyHashes = true, signal, onProgress } = {}) {
+  async run(tasks, { concurrency = 4, force = false, verifyHashes = true, signal, onProgress } = {}) {
     const controller = new AbortController();
     const runSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     const unique = [];
@@ -99,14 +99,11 @@ class DownloadManager {
             sha1: task.sha1,
             size: task.size,
             signal: runSignal,
-            retries: task.retries ?? 3,
+            retries: task.retries ?? 5,
             onChunk: (chunk, received, expected) => {
               const delta = Math.max(0, received - lastChunk);
               lastChunk = received;
               downloadedBytes += delta;
-              if (expected > 0 && task.size) {
-                // Keep the known total exact for progress.
-              }
               emit(`Загрузка: ${label} (${Math.min(100, Math.round((received / (expected || task.size || received || 1)) * 100))}%)`);
             },
           });
@@ -117,17 +114,27 @@ class DownloadManager {
           if (runSignal.aborted) throw error;
           this.logger?.error('download', `Failed to download ${task.url}`, error);
           failures.push({ task, error });
-          controller.abort(error);
-          throw error;
+          // A single unavailable file must not cancel all other parallel
+          // downloads: finish the rest, then report the failed files together.
+          emit(`Ошибка: ${label} — ${error.message}`, true);
         }
       }
     };
 
     await Promise.all(Array.from({ length: Math.min(concurrency, total) }, () => worker()));
-    emit(`Загрузка завершена: ${downloaded} новых, ${skipped} уже было`, true);
     if (failures.length) {
-      throw failures[0].error;
+      emit(`Загрузка завершена с ошибками: ${failures.length} из ${total} файлов не скачано`, true);
+      const failed = failures[0];
+      const label = failed.task.label || path.basename(failed.task.dest);
+      const summary = failures.length === 1
+        ? `Не удалось скачать файл ${label}: ${failed.error.message}`
+        : `Не удалось скачать ${failures.length} из ${total} файлов. Первый: ${label}: ${failed.error.message}`;
+      const error = new Error(summary);
+      error.cause = failed.error;
+      error.failures = failures;
+      throw error;
     }
+    emit(`Загрузка завершена: ${downloaded} новых, ${skipped} уже было`, true);
     return { total, skipped, downloaded, bytes: downloadedBytes };
   }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
@@ -22,10 +23,10 @@ using WPath = System.Windows.Shapes.Path;
 
 [assembly: AssemblyTitle("VibeLauncher Setup")]
 [assembly: AssemblyProduct("VibeLauncher")]
-[assembly: AssemblyDescription("VibeLauncher 5.1.0 Express Setup")]
+[assembly: AssemblyDescription("VibeLauncher 5.5.0 Express Setup")]
 [assembly: AssemblyCompany("VibeLauncher")]
-[assembly: AssemblyFileVersion("5.1.0.0")]
-[assembly: AssemblyVersion("5.1.0.0")]
+[assembly: AssemblyFileVersion("5.5.0.0")]
+[assembly: AssemblyVersion("5.5.0.0")]
 
 namespace VibeLauncherSetup
 {
@@ -71,6 +72,14 @@ namespace VibeLauncherSetup
         private Button chooseButton;
         private Button pauseButton;
         private Button cancelButton;
+        private CheckBox vivoCheck;
+        private const string VivoModelFileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf";
+        private const long VivoModelSize = 1117320736L;
+        private static readonly string[] VivoModelUrls = new[]
+        {
+            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            "https://hf-mirror.com/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+        };
         private bool installed;
         private bool running;
         private bool silent;
@@ -86,7 +95,7 @@ namespace VibeLauncherSetup
         public SetupWindow()
         {
             installDir = defaultDir;
-            Title = "VibeLauncher Setup — 5.1.0 Express";
+            Title = "VibeLauncher Setup — 5.5.0 Express";
             Width = 1280;
             Height = 800;
             MinWidth = 1280;
@@ -292,7 +301,7 @@ namespace VibeLauncherSetup
             var brand = new Canvas { Width = 330, Height = 38 };
             var mark = Img("icon.png", 22, 22); Canvas.SetLeft(mark, 18); Canvas.SetTop(mark, 8); brand.Children.Add(mark);
             var name = T("VibeLauncher", 13, B("#E4D9FF")); Canvas.SetLeft(name, 44); Canvas.SetTop(name, 12); brand.Children.Add(name);
-            var edition = T("EXPRESS 5.1.0", 10, B("#857AA0"), null, "Consolas"); Canvas.SetLeft(edition, 171); Canvas.SetTop(edition, 14); brand.Children.Add(edition);
+            var edition = T("EXPRESS 5.5.0", 10, B("#857AA0"), null, "Consolas"); Canvas.SetLeft(edition, 171); Canvas.SetTop(edition, 14); brand.Children.Add(edition);
             grid.Children.Add(brand);
             var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             controls.Children.Add(WinButton("—", false, () => WindowState = WindowState.Minimized));
@@ -321,7 +330,7 @@ namespace VibeLauncherSetup
             var text = T("Все системы в порядке", 11, B("#C4B5FD"));
             text.Margin = new Thickness(11, 0, 0, 0);
             text.VerticalAlignment = VerticalAlignment.Center;
-            var version = T("5.1.0 express", 11, B("#C084FC"));
+            var version = T("5.5.0 express", 11, B("#C084FC"));
             version.HorizontalAlignment = HorizontalAlignment.Right;
             version.VerticalAlignment = VerticalAlignment.Center;
             version.Margin = new Thickness(0, 0, 18, 0);
@@ -354,11 +363,27 @@ namespace VibeLauncherSetup
             Canvas.SetLeft(sub, 56); Canvas.SetTop(sub, 356); canvas.Children.Add(sub);
 
             var chip = new Border { Width = 250, Height = 36, Background = B("#07040E"), BorderBrush = B("#2A2140"), BorderThickness = new Thickness(1) };
-            var inner = new Border { Margin = new Thickness(2), Background = B("#241A3D"), BorderBrush = B("#5B4B7A"), BorderThickness = new Thickness(1, 1, 0, 0), Child = T("5.1.0  express", 12, Accent2, null, "Consolas") };
+            var inner = new Border { Margin = new Thickness(2), Background = B("#241A3D"), BorderBrush = B("#5B4B7A"), BorderThickness = new Thickness(1, 1, 0, 0), Child = T("5.5.0  express", 12, Accent2, null, "Consolas") };
             ((TextBlock)inner.Child).Margin = new Thickness(14, 0, 0, 0);
             ((TextBlock)inner.Child).VerticalAlignment = VerticalAlignment.Center;
             chip.Child = inner;
             Canvas.SetLeft(chip, 56); Canvas.SetTop(chip, 400); canvas.Children.Add(chip);
+
+            // Optional VivoAsst component: unchecked by default so Setup only
+            // downloads the open-source model when the user explicitly opts in.
+            vivoCheck = new CheckBox
+            {
+                Content = "Скачать VivoAsst — локальный ИИ-помощник (Qwen2.5-1.5B, ~1.1 ГБ)",
+                Foreground = Text,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 12,
+                IsChecked = false,
+                Cursor = Cursors.Hand,
+                ToolTip = "Необязательный open-source ИИ-помощник для сборки модов по описанию или списку. Модель Qwen2.5-1.5B-Instruct (Apache-2.0) и движок llama.cpp (MIT) можно скачать позже в разделе VivoAsst."
+            };
+            Canvas.SetLeft(vivoCheck, 56); Canvas.SetTop(vivoCheck, 463); canvas.Children.Add(vivoCheck);
+            var vivoHint = T("Необязательно: модель и движок можно скачать позже в лаунчере.", 10, Muted, null, "Consolas");
+            Canvas.SetLeft(vivoHint, 80); Canvas.SetTop(vivoHint, 489); canvas.Children.Add(vivoHint);
 
             AddStep(canvas, 56, 517, "01", "Папка установки", true, out step1, out step1Badge);
             AddStep(canvas, 56, 555, "02", "Загрузка файлов", false, out step2, out step2Badge);
@@ -649,6 +674,23 @@ namespace VibeLauncherSetup
             elapsed.Text = string.Format("{0:00}:{1:00}", (int)elapsedTime.TotalMinutes, elapsedTime.Seconds);
         }
 
+        private static string GetVivoModelPath()
+        {
+            return IOPath.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "VibeLauncher", "vivoasst", "models", VivoModelFileName);
+        }
+
+        private static void DeleteVivoPart()
+        {
+            try
+            {
+                var part = GetVivoModelPath() + ".part";
+                if (File.Exists(part)) File.Delete(part);
+            }
+            catch { }
+        }
+
         private async Task OnInstallClick()
         {
             if (installed)
@@ -661,6 +703,10 @@ namespace VibeLauncherSetup
             running = true;
             paused = false;
             canceled = false;
+            bool wantVivo = vivoCheck != null && vivoCheck.IsChecked == true;
+            string vivoWarning = "";
+            string vivoNote = "не скачивалась";
+            if (vivoCheck != null) vivoCheck.IsEnabled = false;
             installButton.Visibility = Visibility.Collapsed;
             deleteButton.Visibility = Visibility.Collapsed;
             chooseButton.IsEnabled = false;
@@ -669,7 +715,9 @@ namespace VibeLauncherSetup
             cancelButton.IsEnabled = true;
             pauseButton.IsEnabled = true;
             SetStep(1);
-            status.Text = "Распаковываем VibeLauncher…";
+            status.Text = wantVivo && vivoCheck != null && vivoCheck.IsChecked == true
+                ? "Распаковываем VibeLauncher, затем скачаем модель VivoAsst…"
+                : "Распаковываем VibeLauncher…";
             overall = Stopwatch.StartNew();
             try
             {
@@ -688,6 +736,7 @@ namespace VibeLauncherSetup
                     using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read))
                     {
                         foreach (var entry in archive.Entries) if (!string.IsNullOrEmpty(entry.Name)) total += entry.Length;
+                        if (wantVivo) total += VivoModelSize;
                         totalBytes = total;
                         foreach (var entry in archive.Entries)
                         {
@@ -732,18 +781,164 @@ namespace VibeLauncherSetup
                             }
                         }
                     }
+
+                    if (wantVivo)
+                    {
+                        var modelPath = GetVivoModelPath();
+                        var part = modelPath + ".part";
+                        bool modelReady = false;
+                        bool alreadyThere = false;
+                        try { alreadyThere = File.Exists(modelPath) && new FileInfo(modelPath).Length == VivoModelSize; } catch { alreadyThere = false; }
+                        if (alreadyThere)
+                        {
+                            modelReady = true;
+                            done += VivoModelSize;
+                        }
+                        else
+                        {
+                            Directory.CreateDirectory(IOPath.GetDirectoryName(modelPath));
+                            Exception lastError = null;
+                            long countedPart = 0;
+                            try
+                            {
+                                if (File.Exists(part) && new FileInfo(part).Length == VivoModelSize)
+                                {
+                                    if (File.Exists(modelPath)) File.Delete(modelPath);
+                                    File.Move(part, modelPath);
+                                    modelReady = true;
+                                }
+                            }
+                            catch { modelReady = false; }
+                            // A partial model is valuable on a slow connection: try
+                            // every mirror twice and continue from the bytes already
+                            // on disk with an HTTP Range request.
+                            for (int round = 0; round < 2 && !modelReady; round++)
+                            {
+                                foreach (var url in VivoModelUrls)
+                                {
+                                    if (canceled) throw new OperationCanceledException();
+                                    if (modelReady) break;
+                                    try
+                                    {
+                                        long offset = 0;
+                                        try { if (File.Exists(part)) offset = new FileInfo(part).Length; } catch { offset = 0; }
+                                        if (offset > VivoModelSize)
+                                        {
+                                            try { File.Delete(part); } catch { }
+                                            offset = 0;
+                                        }
+                                        if (offset > 0 && countedPart < offset)
+                                        {
+                                            done += offset - countedPart;
+                                            countedPart = offset;
+                                        }
+                                        var request = (HttpWebRequest)WebRequest.Create(url);
+                                        request.UserAgent = "VibeLauncher-Setup/5.5.0";
+                                        request.Timeout = 30000;
+                                        request.ReadWriteTimeout = 60000;
+                                        request.AllowAutoRedirect = true;
+                                        request.Accept = "application/octet-stream";
+                                        if (offset > 0) request.AddRange(offset);
+                                        var proxy = Environment.GetEnvironmentVariable("HTTPS_PROXY");
+                                        if (string.IsNullOrEmpty(proxy)) proxy = Environment.GetEnvironmentVariable("https_proxy");
+                                        if (string.IsNullOrEmpty(proxy)) proxy = Environment.GetEnvironmentVariable("HTTP_PROXY");
+                                        if (string.IsNullOrEmpty(proxy)) proxy = Environment.GetEnvironmentVariable("http_proxy");
+                                        if (!string.IsNullOrEmpty(proxy)) request.Proxy = new WebProxy(proxy);
+                                        using (var response = request.GetResponse())
+                                        using (var input = response.GetResponseStream())
+                                        {
+                                            var httpResponse = response as HttpWebResponse;
+                                            bool append = offset > 0 && httpResponse != null && httpResponse.StatusCode == HttpStatusCode.PartialContent;
+                                            if (!append && offset > 0)
+                                            {
+                                                // The server ignored Range and sent the whole file:
+                                                // restart progress from zero.
+                                                done -= countedPart;
+                                                countedPart = 0;
+                                                try { File.Delete(part); } catch { }
+                                            }
+                                            using (var output = new FileStream(part, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 131072))
+                                            {
+                                                var buffer = new byte[1024 * 128];
+                                                int read;
+                                                while (input != null && (read = input.Read(buffer, 0, buffer.Length)) > 0)
+                                                {
+                                                    if (canceled) throw new OperationCanceledException();
+                                                    while (paused) { Thread.Sleep(100); if (canceled) throw new OperationCanceledException(); }
+                                                    output.Write(buffer, 0, read);
+                                                    done += read;
+                                                    countedPart += read;
+                                                    if (stopwatch.ElapsedMilliseconds - lastUi > 90)
+                                                    {
+                                                        lastUi = stopwatch.ElapsedMilliseconds;
+                                                        var now = stopwatch.Elapsed;
+                                                        var dt = (now - lastSpeedTime).TotalSeconds;
+                                                        if (dt > 0.25)
+                                                        {
+                                                            mbps = (done - lastSpeedBytes) / 1048576.0 / dt;
+                                                            lastSpeedBytes = done;
+                                                            lastSpeedTime = now;
+                                                        }
+                                                        var d = done; var t = total; var file = "vivoasst/models/" + VivoModelFileName; var m = mbps; var el = stopwatch.Elapsed;
+                                                        Dispatcher.BeginInvoke(new Action(() => RenderProgress(d, t, file, m, el)));
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        var length = new FileInfo(part).Length;
+                                        if (length != VivoModelSize)
+                                            throw new Exception("Неполный файл модели: " + length + " из " + VivoModelSize + " байт.");
+                                        if (File.Exists(modelPath)) File.Delete(modelPath);
+                                        File.Move(part, modelPath);
+                                        modelReady = true;
+                                        lastError = null;
+                                        break;
+                                    }
+                                    catch (OperationCanceledException)
+                                    {
+                                        throw;
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        lastError = ex;
+                                        try
+                                        {
+                                            if (File.Exists(part) && new FileInfo(part).Length > VivoModelSize) File.Delete(part);
+                                        }
+                                        catch { }
+                                    }
+                                }
+                            }
+                            if (!modelReady)
+                            {
+                                vivoWarning = "Модель VivoAsst не скачана: " + (lastError != null ? lastError.Message : "неизвестная ошибка") + ". Лаунчер установлен — модель можно скачать позже в разделе VivoAsst.";
+                            }
+                        }
+                        if (modelReady) vivoNote = alreadyThere ? "модель уже установлена" : "модель скачана";
+                        else vivoNote = "модель не скачана";
+                    }
                 });
-                RenderProgress(totalBytes, totalBytes, "resources.pak", 0, overall.Elapsed);
+                RenderProgress(totalBytes, totalBytes, "vivoasst/models/" + VivoModelFileName, 0, overall.Elapsed);
                 if (!silent) CreateShortcuts();
                 File.WriteAllText(IOPath.Combine(installDir, "VibeLauncher-setup.txt"),
-                    "VibeLauncher 5.1.0 Express" + Environment.NewLine +
+                    "VibeLauncher 5.5.0 Express" + Environment.NewLine +
                     "Установлено: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine +
-                    "Папка: " + installDir + Environment.NewLine);
+                    "Папка: " + installDir + Environment.NewLine +
+                    "VivoAsst: " + vivoNote + Environment.NewLine +
+                    (string.IsNullOrEmpty(vivoWarning) ? "" : vivoWarning + Environment.NewLine));
                 installed = true;
                 hasExisting = true;
                 running = false;
                 SetStep(2);
-                status.Text = updateMode ? "Готово. VibeLauncher обновлён, data сохранена." : "Готово. Ярлык создан на рабочем столе.";
+                if (!string.IsNullOrEmpty(vivoWarning))
+                {
+                    status.Text = "Готово, но модель VivoAsst не скачана — её можно скачать в лаунчере.";
+                    if (!silent) MessageBox.Show(this, vivoWarning, "VibeLauncher Setup", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                else
+                {
+                    status.Text = updateMode ? "Готово. VibeLauncher обновлён, data сохранена." : "Готово. Ярлык создан на рабочем столе.";
+                }
                 pauseButton.Visibility = Visibility.Collapsed;
                 cancelButton.Visibility = Visibility.Collapsed;
                 installButton.Content = T("Запустить VibeLauncher", 18, Text, FontWeights.Bold, "Minecraft Default");
@@ -755,8 +950,10 @@ namespace VibeLauncherSetup
             }
             catch (OperationCanceledException)
             {
+                DeleteVivoPart();
                 running = false;
                 paused = false;
+                if (vivoCheck != null) vivoCheck.IsEnabled = true;
                 status.Text = "Установка отменена.";
                 chooseButton.IsEnabled = true;
                 pauseButton.Visibility = Visibility.Collapsed;
@@ -769,8 +966,10 @@ namespace VibeLauncherSetup
             }
             catch (Exception ex)
             {
+                DeleteVivoPart();
                 running = false;
                 paused = false;
+                if (vivoCheck != null) vivoCheck.IsEnabled = true;
                 chooseButton.IsEnabled = true;
                 pauseButton.Visibility = Visibility.Collapsed;
                 cancelButton.Visibility = Visibility.Collapsed;

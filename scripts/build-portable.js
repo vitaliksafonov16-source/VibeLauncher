@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const { execFileSync } = require('node:child_process');
 const { NtExecutable, NtExecutableResource, Resource, Data } = require('resedit');
 const { APP_VERSION, APP_BUILD } = require('../src/shared/constants');
 
@@ -118,6 +119,19 @@ for (const name of ['main.js', 'preload.js', 'src', 'resources', 'ui', 'build', 
     continue;
   }
   fs.cpSync(source, destination, { recursive: true });
+}
+
+const runtimeSource = path.join(root, 'vendor', 'vivoasst', 'llama');
+if (!fs.existsSync(path.join(runtimeSource, 'llama-completion.exe'))) {
+  console.log('[build] VivoAsst llama.cpp runtime missing; fetching...');
+  execFileSync(process.execPath, [path.join(root, 'scripts', 'fetch-vivoasst-runtime.js')], { stdio: 'inherit', env: process.env });
+}
+const runtimeDestination = path.join(appDir, 'vendor', 'vivoasst', 'llama');
+fs.mkdirSync(runtimeDestination, { recursive: true });
+for (const name of fs.readdirSync(runtimeSource)) {
+  if (name === '.runtime.json' || name === 'THIRD-PARTY.txt' || name === 'llama-completion.exe' || /\.(dll|txt)$/i.test(name) || name === 'LICENSE-LLVM-OpenMP') {
+    fs.copyFileSync(path.join(runtimeSource, name), path.join(runtimeDestination, name));
+  }
 }
 
 const appPackage = {

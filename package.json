@@ -1,8 +1,8 @@
 {
   "name": "vibelauncher",
   "productName": "VibeLauncher",
-  "version": "5.1.0",
-  "description": "VibeLauncher 5.1.0 Express - fast, lightweight Minecraft launcher",
+  "version": "5.5.0",
+  "description": "VibeLauncher 5.5.0 Express - fast, lightweight Minecraft launcher with Spotify, other music sources and local VivoAsst AI helper",
   "main": "main.js",
   "author": "VibeLauncher",
   "license": "MIT",

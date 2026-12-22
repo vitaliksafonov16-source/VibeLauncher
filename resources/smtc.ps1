@@ -1,12 +1,15 @@
 param(
   [string]$Action = 'status',
   [double]$Position = -1,
-  [string]$Source = ''
+  [string]$Source = '',
+  [string]$Group = ''
 )
 
-# Yandex Music session bridge. Enumerates every Windows SMTC session instead of
-# only GetCurrentSession(), skips VibeLauncher's own media session, and selects
-# the Yandex desktop app first, then Yandex Music in a browser.
+# System media session bridge (SMTC). Enumerates every Windows SMTC session,
+# skips VibeLauncher's own media session, and surfaces Yandex Music, Spotify
+# (desktop app or browser) and any other playing media app/browser as one
+# generic source model. -Group filters preferred services (yandex/spotify);
+# -Source pins an exact session AUMID returned in "sessions".
 $ErrorActionPreference = 'Stop'
 try {
   [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -130,13 +133,15 @@ function Get-SessionKind([string]$source) {
   if ($s -match 'vibelauncher') { return 'self' }
   if (($s -match 'yandex|\u044f\u043d\u0434\u0435\u043a\u0441') -and ($s -match 'music|\u043c\u0443\u0437\u044b\u043a')) { return 'yandex-desktop' }
   if ($s -match 'a025c540') { return 'yandex-desktop' }
+  if ($s -match 'spotify') { return 'spotify-desktop' }
   if ($s -match 'yandexbrowser|chrome|msedge|microsoftedge|firefox|opera|brave|vivaldi|browser|chromium|safari') { return 'browser' }
-  return 'other'
+  return 'desktop'
 }
 
 function Get-AppLabel([string]$source, [string]$kind) {
   if ($kind -eq 'yandex-desktop') { return 'Yandex Music' }
   $s = ([string]$source).ToLowerInvariant()
+  if ($kind -eq 'spotify-desktop') { return 'Spotify' }
   if ($kind -eq 'browser') {
     if ($s -match 'yandex|browser') { return 'Yandex Browser' }
     if ($s -match 'msedge|microsoftedge|\bedge\b') { return 'Microsoft Edge' }
@@ -148,23 +153,40 @@ function Get-AppLabel([string]$source, [string]$kind) {
     if ($s -match 'safari') { return 'Safari' }
     return 'Browser'
   }
+  if ($s -match 'zune|mediaplayer|media player') { return 'Media Player' }
+  if ($s -match 'vlc') { return 'VLC' }
+  if ($s -match 'musicbee') { return 'MusicBee' }
+  if ($s -match 'aimp') { return 'AIMP' }
+  if ($s -match 'foobar') { return 'foobar2000' }
+  if ($s -match 'deezer') { return 'Deezer' }
+  if ($s -match 'soundcloud') { return 'SoundCloud' }
+  if ($s -match 'itunes|applemusic|apple music') { return 'Apple Music' }
+  if ($kind -eq 'desktop') {
+    $base = ($s -replace '!.*$', '') -replace '\.exe$', ''
+    if ($base -match '([a-z0-9\u0400-\u04ff][a-z0-9\u0400-\u04ff ._-]+)$') { $base = $Matches[1].Trim() }
+    if ($base.Length -gt 0 -and $base.Length -le 32) { return $base }
+    return 'Media app'
+  }
   return ''
 }
 
-function Get-BrowserYandexHint {
-  # Yandex Music web exposes the browser AUMID in SMTC, not the site URL.
-  # A browser window whose title names Yandex Music is the reliable signal
-  # available without attaching to the browser process.
+function Get-BrowserHints {
+  # Browsers expose only their own AUMID in SMTC, not the active site URL.
+  # Window titles give light hints for Yandex Music and Spotify web players.
+  $hints = [pscustomobject]@{ yandex = $false; spotify = $false }
   try {
-    $pattern = '\u044f\u043d\u0434\u0435\u043a\u0441[\s.]*\u043c\u0443\u0437\u044b\u043a|yandex\s*music|music\.yandex'
+    $yandexPattern = '\u044f\u043d\u0434\u0435\u043a\u0441[\s.]*\u043c\u0443\u0437\u044b\u043a|\u044f\u043d\u0434\u0435\u043a\u0441[\s.]*\u043c\u0443\u0437\u044b\u043a\u0430|yandex\s*music|music\.yandex'
+    $spotifyPattern = 'spotify'
     $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object {
       $_.MainWindowTitle -and $_.ProcessName -match 'browser|chrome|msedge|firefox|opera|brave|vivaldi|chromium'
     }
     foreach ($proc in $procs) {
-      if ([string]$proc.MainWindowTitle -match $pattern) { return $true }
+      $title = [string]$proc.MainWindowTitle
+      if ($title -match $yandexPattern) { $hints.yandex = $true }
+      if ($title -match $spotifyPattern) { $hints.spotify = $true }
     }
   } catch {}
-  return $false
+  return $hints
 }
 
 function Read-Thumbnail($props, [string]$key, [bool]$allowFetch) {
@@ -193,7 +215,7 @@ function Read-Thumbnail($props, [string]$key, [bool]$allowFetch) {
   }
 }
 
-function Read-Session($session, [string]$kind) {
+function Read-Session($session, [string]$kind, [string]$serviceGroup) {
   $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
   $timeline = $session.GetTimelineProperties()
   $play = $session.GetPlaybackInfo()
@@ -204,6 +226,7 @@ function Read-Session($session, [string]$kind) {
     session = $session
     source = [string]$session.SourceAppUserModelId
     kind = $kind
+    group = $serviceGroup
     title = [string]$props.Title
     artist = [string]$props.Artist
     album = [string]$props.AlbumTitle
@@ -214,6 +237,7 @@ function Read-Session($session, [string]$kind) {
   }
 }
 
+$browserHints = Get-BrowserHints
 $manager = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 $records = New-Object System.Collections.ArrayList
 foreach ($session in @($manager.GetSessions())) {
@@ -222,43 +246,58 @@ foreach ($session in @($manager.GetSessions())) {
     $source = [string]$session.SourceAppUserModelId
     $kind = Get-SessionKind $source
     if ($kind -eq 'self') { continue }
-    if ($kind -ne 'yandex-desktop' -and $kind -ne 'browser') { continue }
-    $record = Read-Session $session $kind
+    if ($kind -eq 'other') { continue }
+    $serviceGroup = 'app'
+    if ($kind -eq 'yandex-desktop' -or ($kind -eq 'browser' -and $browserHints.yandex)) { $serviceGroup = 'yandex' }
+    elseif ($kind -eq 'spotify-desktop' -or ($kind -eq 'browser' -and $browserHints.spotify)) { $serviceGroup = 'spotify' }
+    elseif ($kind -eq 'browser') { $serviceGroup = 'browser' }
+    $record = Read-Session $session $kind $serviceGroup
     if (-not $record.title -and -not $record.artist) { continue }
     [void]$records.Add($record)
   } catch {}
 }
 
-$browserHint = Get-BrowserYandexHint
 function Get-RecordScore($record) {
   $playing = $record.status -eq 'Playing'
-  if ($record.kind -eq 'yandex-desktop') {
+  if ($record.kind -eq 'yandex-desktop' -or $record.kind -eq 'spotify-desktop') {
     if ($playing) { return 100 }
-    if ($record.status -eq 'Paused' -or $record.status -eq 'Playing') { return 70 }
-    return 45
+    if ($record.status -eq 'Paused' -or $record.status -eq 'Playing') { return 72 }
+    return 46
   }
   if ($record.kind -eq 'browser') {
-    if ($playing -and $browserHint) { return 92 }
-    if ($playing) { return 60 }
-    if ($browserHint) { return 38 }
-    return 12
+    $known = $record.group -eq 'yandex' -or $record.group -eq 'spotify'
+    if ($playing -and $known) { return 94 }
+    if ($playing) { return 64 }
+    if ($known) { return 38 }
+    return 14
+  }
+  if ($record.kind -eq 'desktop') {
+    if ($playing) { return 84 }
+    if ($record.status -eq 'Paused') { return 52 }
+    return 24
   }
   return 0
 }
 
+$candidates = @($records)
+$normalizedGroup = ([string]$Group).ToLowerInvariant()
+if ($normalizedGroup -eq 'yandex' -or $normalizedGroup -eq 'spotify') {
+  $candidates = @($records | Where-Object { $_.group -eq $normalizedGroup })
+}
+
 $selected = $null
 if ($Source) {
-  $pinned = $records | Where-Object { $_.source -ieq $Source } | Select-Object -First 1
+  $pinned = $candidates | Where-Object { $_.source -ieq $Source } | Select-Object -First 1
   if ($pinned) { $selected = $pinned }
 }
 if (-not $selected) {
   $bestScore = -1
-  foreach ($record in $records) {
+  foreach ($record in $candidates) {
     $score = Get-RecordScore $record
     if ($score -gt $bestScore) {
       $bestScore = $score
       $selected = $record
-    } elseif ($score -eq $bestScore -and $selected -and $record.kind -eq 'yandex-desktop' -and $selected.kind -ne 'yandex-desktop') {
+    } elseif ($score -eq $bestScore -and $selected -and $record.group -in @('yandex','spotify') -and $selected.group -notin @('yandex','spotify')) {
       $selected = $record
     }
   }
@@ -283,7 +322,7 @@ if ($selected -and $Action -ne 'status' -and $Action -ne 'list') {
       [void](Await ($session.TryChangePlaybackPositionAsync($ticks)) ([bool]))
     }
     Start-Sleep -Milliseconds 120
-    $refreshed = Read-Session $session $selected.kind
+    $refreshed = Read-Session $session $selected.kind $selected.group
     if ($refreshed.title -or $refreshed.artist) { $selected = $refreshed }
   } catch {}
 }
@@ -293,6 +332,7 @@ foreach ($record in $records) {
   $sessionsOut += [ordered]@{
     source = $record.source
     kind = $record.kind
+    group = $record.group
     appLabel = Get-AppLabel $record.source $record.kind
     title = $record.title
     artist = $record.artist
@@ -327,6 +367,7 @@ if ($Action -ne 'list') {
   active = $true
   source = $selected.source
   sourceKind = $selected.kind
+  group = $selected.group
   appLabel = Get-AppLabel $selected.source $selected.kind
   title = $selected.title
   artist = $selected.artist
@@ -335,6 +376,7 @@ if ($Action -ne 'list') {
   position = [Math]::Round([double]$selected.position, 2)
   duration = [Math]::Round([double]$selected.duration, 2)
   thumbnail = $thumbnail
-  browserYandexHint = $browserHint
+  browserYandexHint = [bool]$browserHints.yandex
+  browserSpotifyHint = [bool]$browserHints.spotify
   sessions = $sessionsOut
 } | ConvertTo-Json -Compress -Depth 5

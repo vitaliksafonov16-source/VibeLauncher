@@ -34,6 +34,21 @@
 - Supplied for use in this project (the files include Cyrillic glyphs).
 - Used only as UI display typography through the local `MinecraftDefault` `@font-face`; no game assets or textures are derived from it.
 
+## VivoAsst: Qwen2.5-1.5B-Instruct GGUF
+
+- Model: `qwen2.5-1.5b-instruct-q4_k_m.gguf` (Q4_K_M quantization, 1,117,320,736 bytes).
+- Source: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
+- Upstream model: Qwen2.5-1.5B-Instruct, https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct
+- License: Apache-2.0.
+- Not bundled in the repository or installer; downloaded only when the user enables the VivoAsst option in Setup or clicks the download button in the VivoAsst section. Stored in `<data root>/vivoasst/models/`. The mirror `https://hf-mirror.com/...` is tried if the primary host fails.
+
+## VivoAsst runtime: llama.cpp
+
+- Version: b13522 CPU x64 for Windows (`llama-completion.exe` and its DLLs).
+- Source: https://github.com/ggml-org/llama.cpp/releases/tag/b13522
+- License: MIT (the archive also includes LLVM/OpenMP runtime binaries under their own licenses).
+- Runtime files are not stored in git: `scripts/fetch-vivoasst-runtime.js` downloads them into git-ignored `vendor/vivoasst/llama/`, and the portable/Setup builds copy them into `resources/app/vendor/vivoasst/llama/`.
+
 ## Minecraft
 
 Minecraft is a trademark of Mojang Studios/Microsoft. VibeLauncher is not affiliated with Mojang or Microsoft.
