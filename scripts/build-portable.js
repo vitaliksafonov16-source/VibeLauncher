@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { NtExecutable, NtExecutableResource, Resource, Data } = require('resedit');
 const { APP_VERSION, APP_BUILD } = require('../src/shared/constants');
 
@@ -96,6 +96,26 @@ Resource.IconGroupEntry.replaceIconsForResource(
 );
 executableResources.outputResource(portableExecutable);
 fs.writeFileSync(appExe, Buffer.from(portableExecutable.generate()));
+// Copying an Electron executable that carries a Low mandatory label (common
+// after extracting Electron from a downloaded archive) would propagate Low
+// integrity to VibeLauncher.exe. A Low-IL process cannot write HKCU protocol
+// registration, which breaks the Microsoft OAuth callback. Reset the label.
+if (process.platform === 'win32') {
+  try {
+    const result = spawnSync('icacls', [appExe, '/setintegritylevel', 'Medium'], {
+      windowsHide: true,
+      encoding: 'utf8',
+    });
+    if (result.status !== 0) {
+      const detail = String(result.stderr || result.stdout || result.error?.message || '').trim().split(/\r?\n/)[0];
+      console.warn(`[build] Could not set Medium integrity on ${appExe}: ${detail || `icacls exit ${result.status}`}`);
+    } else {
+      console.log('[build] Executable integrity level: Medium');
+    }
+  } catch (error) {
+    console.warn(`[build] Could not set Medium integrity on ${appExe}: ${error.message}`);
+  }
+}
 try { fs.rmSync(electronExe, { force: true }); } catch {}
 
 fs.mkdirSync(appDir, { recursive: true });

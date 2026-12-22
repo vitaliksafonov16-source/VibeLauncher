@@ -533,6 +533,19 @@ async function boot() {
     document.getElementById('welcomeOverlay').addEventListener('click', hideWelcome);
 
     vibe.on('install:progress', (data) => store.onInstallProgress(data));
+    vibe.on('auth:session-updated', (data) => {
+      const user = data?.user;
+      if (!user) return;
+      store.setUser(user);
+      renderAccount(store.get());
+      settingsView?.setAccount(user);
+      skinsView?.setUser(user);
+      showWelcome(user);
+      authView?.hide?.();
+      authView?.loadRecentSessions?.();
+      setStatus(`Вход Microsoft выполнен: ${user.username}`);
+      notify(`Minecraft: ${user.username}`, 'info');
+    });
     vibe.on('launch:progress', (data) => store.onLaunchProgress(data));
     vibe.on('launch:log', (data) => store.onLaunchLog(data));
     vibe.on('launch:exit', (data) => {

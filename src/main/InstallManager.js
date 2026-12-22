@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { ensureDir, readJson, writeJsonAtomic, sha1File, formatBytes, safeJoin } = require('./Util');
+const { ensureDir, readJson, writeJsonAtomic, sha1File, copyFileRetry, isTransientFsError, formatBytes, safeJoin, sleep } = require('./Util');
 const {
   WINDOWS_ENV,
   evaluateRules,
@@ -81,7 +81,7 @@ class InstallManager {
     return { libraries, natives: libraries.filter((library) => library.natives) };
   }
 
-  async ensureAssetIndex(details, gameDir) {
+  async ensureAssetIndex(details, gameDir, onProgress) {
     const assetIndex = details.assetIndex;
     if (!assetIndex?.id || !assetIndex?.url) return null;
     const file = path.join(this.paths.assetIndexesDir(gameDir), `${assetIndex.id}.json`);
@@ -95,11 +95,30 @@ class InstallManager {
     } catch {}
     if (!valid) {
       this.logger.info('install', `Downloading asset index ${assetIndex.id}`);
+      onProgress?.({
+        stage: 'planning',
+        message: `Загрузка индекса ресурсов ${assetIndex.id}…`,
+        percent: 1,
+        bytesLabel: assetIndex.size ? `0 B / ${formatBytes(assetIndex.size)}` : '',
+      });
+      let lastEmit = 0;
       await this.http.download(assetIndex.url, file, {
         sha1: assetIndex.sha1,
         size: assetIndex.size,
         signal: this.controller?.signal,
-        retries: 5,
+        retries: 6,
+        onChunk: (_chunk, received, expected) => {
+          const now = Date.now();
+          if (now - lastEmit < 250) return;
+          lastEmit = now;
+          const total = expected || assetIndex.size || 0;
+          onProgress?.({
+            stage: 'planning',
+            message: `Загрузка индекса ресурсов ${assetIndex.id}…`,
+            percent: 1,
+            bytesLabel: total ? `${formatBytes(received)} / ${formatBytes(total)}` : formatBytes(received),
+          });
+        },
       });
     }
     const index = readJson(file);
@@ -127,7 +146,7 @@ class InstallManager {
     return tasks;
   }
 
-  async plan(details, gameDir) {
+  async plan(details, gameDir, onProgress) {
     this.currentGameDir = gameDir;
     const versionId = details.id;
     const client = details.downloads?.client;
@@ -142,7 +161,7 @@ class InstallManager {
       relative: `versions/${versionId}/${versionId}.jar`,
     };
     const { libraries, natives } = this.planLibraries(details);
-    const index = await this.ensureAssetIndex(details, gameDir);
+    const index = await this.ensureAssetIndex(details, gameDir, onProgress);
     const assets = this.assetTasks(index, gameDir);
     const tasks = [clientTask, ...libraries, ...assets];
     return { tasks, libraries, natives, assets, index, clientTask };
@@ -153,17 +172,18 @@ class InstallManager {
     this.installing = true;
     this.controller = new AbortController();
     const startedAt = Date.now();
-    const details = await this.versionManager.getDetails(versionId, { gameDir });
-    this.paths.ensureGame(gameDir);
-    this.logger.info('install', `Installing ${versionId} into ${gameDir} (force=${force})`);
 
     const emit = (payload) => {
       try { onProgress?.(payload); } catch {}
     };
 
     try {
+      emit({ stage: 'planning', message: 'Получение метаданных версии…', percent: 0 });
+      const details = await this.versionManager.getDetails(versionId, { gameDir });
+      this.paths.ensureGame(gameDir);
+      this.logger.info('install', `Installing ${versionId} into ${gameDir} (force=${force})`);
       emit({ stage: 'planning', message: 'Подготовка плана установки...', percent: 0 });
-      const plan = await this.plan(details, gameDir);
+      const plan = await this.plan(details, gameDir, emit);
       const totalBytes = plan.tasks.reduce((sum, task) => sum + (Number(task.size) || 0), 0);
       this.logger.info('install', `${versionId}: ${plan.tasks.length} files, ${formatBytes(totalBytes)} total, ${plan.natives.length} native archives`);
 
@@ -187,10 +207,21 @@ class InstallManager {
       const nativesDir = this.paths.nativesDir(versionId, gameDir);
       fs.rmSync(nativesDir, { recursive: true, force: true });
       ensureDir(nativesDir);
+      const extractWithRetry = async (zipFile, targetDir, options) => {
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await extractZipAsync(zipFile, targetDir, options);
+            return;
+          } catch (error) {
+            if (!isTransientFsError(error) || attempt >= 3) throw error;
+            await sleep(250 * (attempt + 1));
+          }
+        }
+      };
       for (const native of plan.natives) {
-        await extractZipAsync(native.dest, nativesDir, { exclude: native.exclude || ['META-INF/'], flatten: true });
+        await extractWithRetry(native.dest, nativesDir, { exclude: native.exclude || ['META-INF/'], flatten: true });
         if (native.category) {
-          await extractZipAsync(native.dest, path.join(nativesDir, native.category), { exclude: native.exclude || ['META-INF/'], flatten: true });
+          await extractWithRetry(native.dest, path.join(nativesDir, native.category), { exclude: native.exclude || ['META-INF/'], flatten: true });
         }
       }
       const nativeFiles = fs.readdirSync(nativesDir).filter((name) => !name.startsWith('.'));
@@ -272,7 +303,7 @@ class InstallManager {
         if (!object.size || stat.size === object.size) continue;
       } catch {}
       await fs.promises.mkdir(path.dirname(dest), { recursive: true });
-      await fs.promises.copyFile(source, dest);
+      await copyFileRetry(source, dest);
       copied++;
       // Legacy resource indexes contain thousands of entries; yielding keeps
       // the installer window responsive while files stream to disk.

@@ -7,7 +7,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { AppPaths } = require('../src/main/AppPaths');
 const { BuildManager } = require('../src/main/BuildManager');
-const { VivoAsstManager, PLAN_SCHEMA, dedupeTerms } = require('../src/main/VivoAsstManager');
+const {
+  VivoAsstManager,
+  PLAN_SCHEMA,
+  dedupeTerms,
+  resolveVivoThreads,
+  buildVivoRunArgs,
+} = require('../src/main/VivoAsstManager');
 const { MODEL } = require('../src/main/VivoPlanner');
 
 const PROJECTS = {
@@ -612,6 +618,74 @@ test('VivoAsst chat answers through the model with launcher logs, crash reports 
     } finally {
       noRuntime.cleanup();
     }
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('VivoAsst inference uses more CPU threads and bounded chat context', () => {
+  assert.equal(resolveVivoThreads(16), 14);
+  assert.equal(resolveVivoThreads(8), 6);
+  assert.equal(resolveVivoThreads(4), 4);
+  assert.equal(resolveVivoThreads(2), 2);
+  const old = process.env.VIBE_VIVO_THREADS;
+  process.env.VIBE_VIVO_THREADS = '10';
+  try {
+    assert.equal(resolveVivoThreads(16), 10);
+  } finally {
+    if (old === undefined) delete process.env.VIBE_VIVO_THREADS;
+    else process.env.VIBE_VIVO_THREADS = old;
+  }
+  const args = buildVivoRunArgs({
+    modelFile: 'model.gguf',
+    prompt: 'prompt',
+    maxTokens: 220,
+    contextSize: 3072,
+    threads: 14,
+    temperature: 0.45,
+    topP: 0.9,
+    seed: -1,
+    schema: null,
+  });
+  assert.equal(args[args.indexOf('-t') + 1], '14');
+  assert.equal(args[args.indexOf('-c') + 1], '3072');
+  assert.equal(args[args.indexOf('-n') + 1], '220');
+  assert.equal(args.includes('-j'), false);
+  const planArgs = buildVivoRunArgs({
+    modelFile: 'model.gguf',
+    prompt: 'prompt',
+    maxTokens: 320,
+    contextSize: 4096,
+    threads: 14,
+    temperature: 0.15,
+    topP: 0.9,
+    seed: 42,
+    schema: PLAN_SCHEMA,
+  });
+  assert.equal(planArgs[planArgs.indexOf('-j') + 1], PLAN_SCHEMA);
+});
+
+test('VivoAsst chat emits streaming partial replies before the final answer', async () => {
+  const f = createFixture();
+  try {
+    fs.mkdirSync(f.modelsDir, { recursive: true });
+    fs.writeFileSync(path.join(f.modelsDir, MODEL.filename), Buffer.alloc(16));
+    let seenOptions = null;
+    f.manager.runModel = async (_prompt, options) => {
+      seenOptions = options;
+      options.onPartial('Привет');
+      options.onPartial('Привет, мир');
+      return 'Привет, мир!<|im_end|>';
+    };
+    const events = [];
+    const result = await f.manager.chat({ message: 'Привет', includeLogs: false }, (event) => events.push(event));
+    assert.equal(result.reply, 'Привет, мир!');
+    assert.equal(seenOptions.maxTokens, 220);
+    assert.equal(seenOptions.contextSize, 3072);
+    assert.equal(typeof seenOptions.onPartial, 'function');
+    assert.deepEqual(events.map((event) => event.stage), ['thinking', 'streaming', 'streaming', 'done']);
+    assert.equal(events[1].partial, 'Привет');
+    assert.equal(events[1].type, 'chat');
   } finally {
     f.cleanup();
   }

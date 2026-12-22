@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { ensureDir, replaceFileSync, sleep } = require('./Util');
+const { ensureDir, replaceFileSync, sleep, sha1File, isTransientFsError, statSyncRetry } = require('./Util');
 const { USER_AGENT } = require('../shared/constants');
 
 class HttpError extends Error {
@@ -39,13 +39,7 @@ async function discardBody(response) {
 }
 
 async function sha1FileStreaming(file) {
-  return new Promise((resolve, reject) => {
-    const hash = crypto.createHash('sha1');
-    const stream = fs.createReadStream(file);
-    stream.on('error', reject);
-    stream.on('data', (chunk) => hash.update(chunk));
-    stream.on('end', () => resolve(hash.digest('hex')));
-  });
+  return sha1File(file, { retries: 5, baseDelayMs: 150 });
 }
 
 class HttpClient {
@@ -141,24 +135,48 @@ class HttpClient {
   }
 
   async validateExisting(dest, { sha1, size, url } = {}) {
-    if (!fs.existsSync(dest)) return null;
+    let stat;
     try {
-      const stat = fs.statSync(dest);
-      let valid = stat.isFile();
-      if (valid && Number(size)) valid = stat.size === Number(size);
-      if (valid && sha1) {
-        const actual = await sha1FileStreaming(dest);
-        valid = actual.toLowerCase() === String(sha1).toLowerCase();
-      }
-      if (valid) return { sha1: sha1 || null, size: stat.size, cached: true };
-      fs.rmSync(dest, { force: true });
-      return null;
+      stat = statSyncRetry(dest, { retries: 4, baseDelayMs: 140 });
     } catch (error) {
-      if (error.code === 'EPERM' || error.code === 'EBUSY' || error.code === 'EACCES') {
+      if (error.code === 'ENOENT') return null;
+      if (['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) {
         throw new HttpError(`Файл ${path.basename(dest)} занят. Закрой Minecraft и повтори установку.`, { status: 0, url, code: 'FILE_LOCKED' });
+      }
+      if (isTransientFsError(error)) {
+        this.logger?.warn('http', `Could not stat existing ${path.basename(dest)}: ${error.message}; re-downloading`);
+        return null;
       }
       throw error;
     }
+    if (!stat.isFile()) return null;
+    if (Number(size) && stat.size !== Number(size)) {
+      try { fs.rmSync(dest, { force: true }); } catch {}
+      return null;
+    }
+    if (sha1) {
+      let actual;
+      try {
+        actual = await sha1File(dest, { retries: 4, baseDelayMs: 150 });
+      } catch (error) {
+        if (['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) {
+          throw new HttpError(`Файл ${path.basename(dest)} занят. Закрой Minecraft и повтори установку.`, { status: 0, url, code: 'FILE_LOCKED' });
+        }
+        // OneDrive placeholders and antivirus scanners can make an existing
+        // file temporarily unreadable. Treat it as damaged and re-download
+        // instead of aborting the whole installation.
+        if (isTransientFsError(error) || error.code === 'ENOENT') {
+          this.logger?.warn('http', `Could not verify existing ${path.basename(dest)}: ${error.message}; re-downloading`);
+          return null;
+        }
+        throw error;
+      }
+      if (actual.toLowerCase() !== String(sha1).toLowerCase()) {
+        try { fs.rmSync(dest, { force: true }); } catch {}
+        return null;
+      }
+    }
+    return { sha1: sha1 || null, size: stat.size, cached: true };
   }
 
   async download(url, dest, {
@@ -169,7 +187,7 @@ class HttpClient {
     onChunk,
     headers = {},
     timeoutMs = 60000,
-    idleTimeoutMs = 30000,
+    idleTimeoutMs = 45000,
     baseDelayMs = 900,
     maxDelayMs = 12000,
   } = {}) {
@@ -211,12 +229,15 @@ class HttpClient {
         if (knownSize && offset === knownSize && offset > 0) {
           let valid = true;
           if (sha1) {
+            let actual;
             try {
-              const actual = await sha1FileStreaming(partial);
-              valid = actual.toLowerCase() === String(sha1).toLowerCase();
-            } catch {
-              valid = false;
+              actual = await sha1FileStreaming(partial);
+            } catch (error) {
+              // Keep the complete .part for the next retry instead of
+              // throwing away potentially valid bytes on a transient read.
+              throw new HttpError(`Could not verify partial download ${path.basename(partial)}: ${error.message}`, { url, code: error.code || 'PART_READ' });
             }
+            valid = actual.toLowerCase() === String(sha1).toLowerCase();
           }
           if (valid) {
             if (!directPartial) {
@@ -355,6 +376,9 @@ class HttpClient {
         if (stallTimer) clearInterval(stallTimer);
         if (signal) signal.removeEventListener('abort', onExternalAbort);
       }
+    }
+    if (lastError && ['EPERM', 'EBUSY', 'EACCES'].includes(lastError.code)) {
+      throw new HttpError(`Файл ${path.basename(dest)} занят. Закрой Minecraft и повтори установку.`, { status: 0, url, code: 'FILE_LOCKED' });
     }
     throw lastError;
   }

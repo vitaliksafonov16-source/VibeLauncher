@@ -23,7 +23,7 @@ function response(data, status = 200) {
   return { ok: status >= 200 && status < 300, status, async text() { return JSON.stringify(data); } };
 }
 
-function createProvider({ mutateResponse, cancelInBrowser = false, sessionDir } = {}) {
+function createProvider({ mutateResponse, cancelInBrowser = false, sessionDir, protocolReady } = {}) {
   const dir = sessionDir || fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-microsoft-'));
   let provider;
   const calls = [];
@@ -106,6 +106,7 @@ function createProvider({ mutateResponse, cancelInBrowser = false, sessionDir } 
       },
     },
     msalFactory,
+    ...(protocolReady ? { protocolReady } : {}),
   });
   return { provider, calls, dir, safeStorage };
 }
@@ -526,12 +527,56 @@ test('Microsoft redirect callback accepts URL variants and pasted browser links'
   }
 });
 
-test('Microsoft sign-in fails clearly when the custom URI handler is unavailable', async () => {
-  const provider = new MicrosoftAuthProvider({ protocolReady: () => false });
-  await assert.rejects(
-    () => provider.authenticate(),
-    (error) => error.code === 'MS_PROTOCOL_UNAVAILABLE',
-  );
+test('Microsoft sign-in continues with the manual callback fallback when the URI handler is unavailable', async () => {
+  const f = createProvider();
+  try {
+    f.provider.protocolReady = () => false;
+    let statusDuringBrowser = '';
+    const openExternal = f.provider.shell.openExternal;
+    f.provider.shell.openExternal = async (url) => {
+      statusDuringBrowser = f.provider.status.message;
+      return openExternal(url);
+    };
+    const user = await f.provider.authenticate();
+    assert.equal(user.username, profile.name);
+    assert.match(statusDuringBrowser, /адресной строки|ссылку/i);
+  } finally {
+    fs.rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test('Microsoft cold-start callback completes sign-in from the persisted PKCE state', async () => {
+  const first = createProvider();
+  try {
+    first.provider.shell.openExternal = async () => {};
+    const originalLog = first.provider.logger;
+    first.provider.logger = null;
+    const authorization = first.provider.authorizeMicrosoft().catch(() => {});
+    const pendingFile = first.provider.pendingAuthFile();
+    for (let i = 0; i < 100 && (!fs.existsSync(pendingFile) || !first.provider.pending); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    assert.equal(fs.existsSync(pendingFile), true);
+    assert.ok(first.provider.pending, 'authorizeMicrosoft must be waiting for the callback');
+    const saved = JSON.parse(fs.readFileSync(pendingFile, 'utf8'));
+    first.provider.cancel();
+    await authorization;
+    first.provider.logger = originalLog;
+
+    const restarted = createProvider({ sessionDir: first.dir });
+    try {
+      const user = await restarted.provider.handleColdStartRedirect(
+        `${REDIRECT_URI}?code=oauth-code&state=${encodeURIComponent(saved.state)}`,
+      );
+      assert.equal(user.username, profile.name);
+      assert.equal(user.provider, 'microsoft');
+      assert.equal(fs.existsSync(restarted.provider.pendingAuthFile()), false);
+    } finally {
+      fs.rmSync(restarted.dir, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(first.dir, { recursive: true, force: true });
+  }
 });
 
 test('Microsoft session restore refreshes MSAL access and revalidates Minecraft', async () => {

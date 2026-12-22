@@ -1,4 +1,4 @@
-# Testing VibeLauncher 1.5.0
+# Testing VibeLauncher 5.5.1
 
 ## Automated
 
@@ -7,16 +7,16 @@ npm test
 node scripts\check-syntax.js
 ```
 
-`npm test` runs 109 Node tests in `test/` (Node's built-in test runner):
+`npm test` runs 118 Node tests in `test/` (Node's built-in test runner):
 
 - account registration, duplicate rejection, login failure, session restore/logout;
 - multiple accounts, input validation, `scrypt` hashes, offline UUID version/variant;
-- Microsoft OAuth flow, callback URL variants, cold-start queue, protocol registration and manual callback paste;
+- Microsoft OAuth flow, callback URL variants, cold-start queue, persisted PKCE cold-start/second-instance completion, protocol registration, no-blocking manual fallback and manual callback paste;
 - Mojang rule evaluation, version ranges, Maven paths, native classification and launch argv;
 - settings persistence and validation, skins, `.mcpack`/`.mrpack`, separate Modrinth/Fabric/Forge builds;
 - generalized music sources/SMTC and the player UI contract;
-- VivoAsst input auto-detection, planner/prompt/chat helpers, log/crash-report context, model download failures and build rollback;
-- resumable `HttpClient` downloads (`Range`, stalls, size/SHA-1) and `DownloadManager` per-file failure isolation.
+- VivoAsst input auto-detection, planner/prompt/chat helpers, log/crash-report context, bounded chat prompt/context, CPU thread selection, streaming progress, model download failures and build rollback;
+- resumable `HttpClient` downloads (`Range`, stalls, size/SHA-1), transient OneDrive/FS read retries during hashing/validation, `.part` preservation and `DownloadManager` per-file failure isolation.
 
 ## Real install / verify / launch
 

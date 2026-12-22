@@ -2,7 +2,7 @@
   <img src="build/icon.png" width="96" alt="VibeLauncher">
 </p>
 
-<h1 align="center">VibeLauncher 5.5.0 «Express»</h1>
+<h1 align="center">VibeLauncher 5.5.1 «Express»</h1>
 
 <p align="center">
   <b>Твой мир. Совсем рядом.</b><br>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-5.5.0-a855f7?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-5.5.1-a855f7?style=flat-square">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4A7DB5?style=flat-square">
   <img alt="Electron" src="https://img.shields.io/badge/Electron-45.2.3-2B2E3A?style=flat-square">
   <img alt="Node" src="https://img.shields.io/badge/Node-22%2B-339933?style=flat-square">
@@ -26,6 +26,17 @@
     <img alt="GitHub" src="https://img.shields.io/badge/GitHub-Репозиторий-11140F?style=for-the-badge">
   </a>
 </p>
+
+---
+
+## 5.5.1 «Express» — исправления VivoAsst, загрузок и входа Microsoft
+
+Патч-релиз к 5.5.0: все возможности Express сохранены, исправлены три проблемы, мешавшие пользоваться лаунчером.
+
+- **VivoAsst отвечает быстрее и показывает прогресс.** Стриминговый вывод модели появляется в чате по мере генерации, вместо зависания на «Виво думает…» идёт отсчёт секунд. Увеличены потоки CPU (до 14), ограничены история, логи, контекст и длина ответа — ожидание сократилось в разы.
+- **Minecraft докачивается на плохом интернете.** Нестабильные чтения OneDrive и временные ошибки ФС обрабатываются повторами и повторной загрузкой, `.part` сохраняется для докачки по `Range`, а один сбойный файл не срывает остальные. Уже скачанные файлы не удаляются — можно нажать «Установить» ещё раз.
+- **Microsoft-вход возвращается в лаунчер.** Прямая запись протокола в HKCU и сброс целостности exe до Medium при сборке устраняют блокировку `reg.exe`; вход не ждёт регистрацию протокола, ручная вставка ссылки возврата всегда доступна, а сохранённый PKCE завершает вход после перезапуска или через второй экземпляр.
+- **Модель и рантайм VivoAsst** по-прежнему необязательны: галочка в установщике снята по умолчанию, модель (~1,1 ГБ) скачивается из раздела VivoAsst.
 
 ---
 
@@ -245,7 +256,7 @@ npm run build:setup
 Новая версия:
 
 ```powershell
-npm run version:set -- 5.5.0
+npm run version:set -- 5.5.1
 npm run build
 npm run build:setup
 ```
@@ -342,7 +353,7 @@ test/                   тесты
 Коротко:
 
 1. Собери новый Setup.
-2. Создай GitHub Release с тегом `v5.5.0-express`.
+2. Создай GitHub Release с тегом `v5.5.1`.
 3. Прикрепи `.exe` и `latest.json`.
 4. Укажи репозиторий в **Настройки → Загрузки**.
 

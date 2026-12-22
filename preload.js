@@ -10,6 +10,7 @@ const EVENT_CHANNELS = new Set([
   'java:progress',
   'app:log',
   'auth:microsoft-progress',
+  'auth:session-updated',
   'pack:progress',
   'vivo:progress',
 ]);

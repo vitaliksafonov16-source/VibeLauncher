@@ -73,6 +73,7 @@ class AppPaths {
   sessionFile() { return path.join(this.configDir, 'session.json'); }
   elybySessionFile() { return path.join(this.configDir, 'elyby-session.json'); }
   microsoftSessionFile() { return path.join(this.configDir, 'microsoft-session.json'); }
+  microsoftPendingFile() { return path.join(this.configDir, 'microsoft-pending.json'); }
   recentSessionsFile() { return path.join(this.configDir, 'recent-sessions.json'); }
   authlibInjectorFile() { return path.join(this.authlibDir, 'authlib-injector.jar'); }
   skinFile(id) {

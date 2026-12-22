@@ -118,7 +118,20 @@ function registerIpc({ getWindow, services, ipcMain = electronIpcMain, shell: sh
   handle('auth:microsoft-cancel', async () => microsoft.cancel());
   handle('auth:microsoft-callback', async (_event, payload) => {
     const url = typeof payload === 'string' ? payload : payload?.url;
-    return microsoft.submitRedirectUrl(url);
+    try {
+      return microsoft.submitRedirectUrl(url);
+    } catch (error) {
+      if (error?.code === 'MS_AUTH_NOT_PENDING' && typeof microsoft.handleColdStartRedirect === 'function') {
+        const user = await microsoft.handleColdStartRedirect(url);
+        if (user) {
+          if (accounts.getActiveUser()) await accounts.logout();
+          if (elyby.getActiveUser()) await elyby.logout();
+          recentSessions?.record(user);
+          return { accepted: true, user };
+        }
+      }
+      throw error;
+    }
   });
   handle('auth:microsoft-logout', async () => microsoft.logout());
   handle('auth:microsoft-restore', async () => ({ user: await microsoft.restore() }));

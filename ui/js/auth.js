@@ -307,7 +307,12 @@ export class AuthView {
     this.hideError();
     if (this.msCallbackSubmit) this.msCallbackSubmit.disabled = true;
     try {
-      await call(vibe.auth.microsoftCallback({ url }));
+      const result = await call(vibe.auth.microsoftCallback({ url }));
+      if (result?.user) {
+        this.hide();
+        this.onAuthenticated?.(result.user, 'microsoft');
+        return;
+      }
       this.statusBox.textContent = 'Ссылка Microsoft принята, завершаем вход…';
       this.statusBox.classList.remove('hidden');
       if (this.msCallbackUrl) this.msCallbackUrl.value = '';

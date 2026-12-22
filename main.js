@@ -92,28 +92,33 @@ let authProtocolRegistered = false;
 let authProtocolError = '';
 function registerAuthProtocol() {
   const appPath = path.resolve(process.argv[1] || '.');
-  try {
-    const ok = app.isPackaged
-      ? app.setAsDefaultProtocolClient(AUTH_PROTOCOL)
-      : app.setAsDefaultProtocolClient(AUTH_PROTOCOL, process.execPath, [appPath]);
-    if (ok) return true;
-    authProtocolError = 'setAsDefaultProtocolClient returned false';
-  } catch (error) {
-    authProtocolError = error.message;
-  }
-  // Some Windows setups reject Electron's registration helper even though
-  // HKCU is writable. Fall back to writing the URL handler directly so the
-  // browser callback always launches this executable.
+  const extraArgs = app.isPackaged ? [] : [appPath];
+  authProtocolError = '';
+  let ok = false;
+  // On Windows write the HKCU URL handler directly first. Electron's helper
+  // can silently leave a stale executable in place (for example an older
+  // portable copy) or fail when the process runs at low integrity.
   if (process.platform === 'win32') {
     try {
-      if (registerWindowsProtocol(AUTH_PROTOCOL, process.execPath, app.isPackaged ? [] : [appPath], {
+      ok = registerWindowsProtocol(AUTH_PROTOCOL, process.execPath, extraArgs, {
         onError: (message) => { authProtocolError = message; },
-      })) return true;
+      });
     } catch (error) {
       authProtocolError = error.message;
     }
   }
-  return false;
+  if (!ok) {
+    try {
+      const electronOk = app.isPackaged
+        ? app.setAsDefaultProtocolClient(AUTH_PROTOCOL)
+        : app.setAsDefaultProtocolClient(AUTH_PROTOCOL, process.execPath, [appPath]);
+      if (electronOk) ok = true;
+      else if (!authProtocolError) authProtocolError = 'setAsDefaultProtocolClient returned false';
+    } catch (error) {
+      if (!authProtocolError) authProtocolError = error.message;
+    }
+  }
+  return ok;
 }
 
 app.on('open-url', (event, url) => {
@@ -276,7 +281,18 @@ function createServices() {
     logger,
     safeStorage,
     shell,
-    protocolReady: () => authProtocolRegistered,
+    // Retry registration before a sign-in in case the first attempt ran
+    // before the network/registry was ready or the executable was updated.
+    protocolReady: () => {
+      if (authProtocolRegistered) return true;
+      authProtocolRegistered = registerAuthProtocol();
+      if (authProtocolRegistered) {
+        logger.info('microsoft', 'Custom authentication URI handler registered');
+      } else {
+        logger.warn('microsoft', `Custom authentication URI registration failed.${authProtocolError ? ` (${authProtocolError})` : ''}`);
+      }
+      return authProtocolRegistered;
+    },
   });
   if (!authProtocolRegistered) logger.warn('microsoft', `Custom authentication URI registration failed.${authProtocolError ? ` (${authProtocolError})` : ''}`);
   const authProviders = new AuthProviderRegistry([
@@ -365,7 +381,17 @@ async function startup() {
     services.recentSessions.record(restoredMicrosoft);
     services.logger.info('app', `Microsoft session restored for ${restoredMicrosoft.username}`);
   }
-  authBridge.flush('startup-ready');
+  const microsoftBeforeCallback = services.microsoft.getActiveUser();
+  await authBridge.flush('startup-ready');
+  const microsoftAfterCallback = services.microsoft.getActiveUser();
+  if (microsoftAfterCallback && !microsoftBeforeCallback) {
+    // A cold-start protocol callback finished a sign-in before the window
+    // existed. Make Microsoft the active provider and remember the account.
+    if (services.accounts.getActiveUser()) await services.accounts.logout();
+    if (services.elyby.getActiveUser()) await services.elyby.logout();
+    services.recentSessions.record(microsoftAfterCallback);
+    services.logger.info('app', `Microsoft session completed from callback for ${microsoftAfterCallback.username}`);
+  }
   cleanupIpc = registerIpc({ getWindow: () => mainWindow, services });
   createWindow();
   setTimeout(() => {
@@ -390,7 +416,23 @@ app.whenReady().then(startup).catch((error) => {
 });
 
 app.on('second-instance', (_event, commandLine) => {
+  const hadPendingSignIn = Boolean(services?.microsoft?.pending);
+  const hadMicrosoftUser = Boolean(services?.microsoft?.getActiveUser?.());
   authBridge.handleArgs(commandLine, 'second-instance');
+  // If this process has no in-memory pending sign-in (for example the user
+  // restarted the launcher while the browser tab stayed open), finish the
+  // exchange from the persisted PKCE state.
+  authBridge.flush('second-instance').then(async () => {
+    const user = services?.microsoft?.getActiveUser?.();
+    if (!user || hadMicrosoftUser || hadPendingSignIn) return;
+    try { if (services.accounts.getActiveUser()) await services.accounts.logout(); } catch {}
+    try { if (services.elyby.getActiveUser()) await services.elyby.logout(); } catch {}
+    try { services.recentSessions.record(user); } catch {}
+    try { services.logger.info('app', `Microsoft session completed from second-instance callback for ${user.username}`); } catch {}
+    try {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('auth:session-updated', { user });
+    } catch {}
+  }).catch(() => {});
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();

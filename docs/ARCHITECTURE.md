@@ -51,9 +51,9 @@ The renderer has `nodeIntegration: false`, `contextIsolation: true`, a restricti
 | `ModpackService` | `.mrpack` index parsing (base version, Fabric/Forge/vanilla loader), installing a pack as its own build |
 | `LoaderManager` | Build-aware Fabric/Forge profiles and loader installation for normal versions and separate builds |
 | `MusicLibrary` | Built-in/imported local music and generalized SMTC bridge for Spotify, Yandex Music, browsers and other Windows media sessions |
-| `auth/AuthProtocol` | Microsoft custom-protocol normalization, cold-start callback queue, Windows registration and HKCU fallback |
-| `VivoPlanner` | Unified input auto-detection, mod-list parsing, LLM prompt/JSON plan and chat prompt/cleanup |
-| `VivoAsstManager` | Optional llama.cpp/Qwen runtime status, resumable model download, plan/build and local chat with log context |
+| `auth/AuthProtocol` | Microsoft custom-protocol normalization, cold-start callback queue, direct HKCU registration and Electron fallback |
+| `VivoPlanner` | Unified input auto-detection, mod-list parsing, LLM prompt/JSON plan and chat prompt/cleanup with bounded history/logs |
+| `VivoAsstManager` | Optional llama.cpp/Qwen runtime status, resumable model download, tuned streaming CPU inference, plan/build and local chat with log context |
 | `Ipc` | Narrow, validated IPC API and error serialization |
 
 ## Account/session model
@@ -65,7 +65,7 @@ The renderer has `nodeIntegration: false`, `contextIsolation: true`, a restricti
 - Multiple accounts can exist, one active session at a time.
 - Local accounts are not Microsoft accounts and carry no Minecraft license.
 - Ely.by has a separate `config/elyby-session.json`.
-- Microsoft MSAL cache and Minecraft session data are encrypted with Electron `safeStorage` in `config/microsoft-session.json`; passwords and tokens never enter renderer IPC. When OS-backed encryption is unavailable, Microsoft credentials are not persisted.
+- Microsoft MSAL cache and Minecraft session data are encrypted with Electron `safeStorage` in `config/microsoft-session.json`; passwords and tokens never enter renderer IPC. When OS-backed encryption is unavailable, Microsoft credentials are not persisted. Pending PKCE state is stored separately in `config/microsoft-pending.json` (expires with the callback timeout) so a protocol callback can finish a cold-started launcher or second instance; it is cleared after success, cancel or timeout.
 - Microsoft startup restoration silently refreshes MSAL tokens and revalidates Xbox/Minecraft before enabling launch. Failed restoration leaves the encrypted session intact and requires sign-in.
 
 ## Install pipeline

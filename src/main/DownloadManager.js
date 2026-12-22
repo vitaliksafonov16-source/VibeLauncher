@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { ensureDir, sha1File, formatBytes } = require('./Util');
+const { ensureDir, sha1File, formatBytes, statSyncRetry } = require('./Util');
 
 class DownloadManager {
   constructor({ logger, http }) {
@@ -12,14 +12,18 @@ class DownloadManager {
 
   async existingFileValid(task, { verifyHashes = true } = {}) {
     try {
-      const stat = fs.statSync(task.dest);
+      const stat = statSyncRetry(task.dest, { retries: 4, baseDelayMs: 120 });
+      if (!stat.isFile()) return false;
       if (task.size && stat.size !== Number(task.size)) return false;
       if (verifyHashes && task.sha1) {
-        const hash = await sha1File(task.dest);
+        const hash = await sha1File(task.dest, { retries: 5, baseDelayMs: 150 });
         return hash.toLowerCase() === String(task.sha1).toLowerCase();
       }
       return stat.size > 0;
-    } catch {
+    } catch (error) {
+      if (error?.code !== 'ENOENT') {
+        this.logger?.warn('download', `Could not verify existing ${path.basename(task.dest)}: ${error.message}; re-downloading`);
+      }
       return false;
     }
   }
@@ -42,6 +46,7 @@ class DownloadManager {
     let downloadedBytes = 0;
     let lastEmit = 0;
     let lastMessage = '';
+    const failures = [];
     const startedAt = Date.now();
 
     const emit = (message, forceEmit = false) => {
@@ -50,10 +55,12 @@ class DownloadManager {
       lastEmit = now;
       lastMessage = message;
       const bytesDone = Math.min(totalBytes, downloadedBytes);
-      const percent = total === 0 ? 100 : Math.round((completed / total) * 1000) / 10;
+      const processed = Math.min(total, completed + failures.length);
+      const percent = total === 0 ? 100 : Math.round((processed / total) * 1000) / 10;
       try {
         onProgress?.({
           completed,
+          failed: failures.length,
           total,
           percent,
           bytesDone,
@@ -74,7 +81,6 @@ class DownloadManager {
     let nextIndex = 0;
     let downloaded = 0;
     let skipped = 0;
-    const failures = [];
 
     const worker = async () => {
       while (true) {
@@ -89,7 +95,7 @@ class DownloadManager {
             skipped++;
             completed++;
             downloadedBytes += Number(task.size) || 0;
-            emit(`Проверено: ${label}`);
+            emit(`Проверка (${completed}/${total}): ${label}`);
             continue;
           }
           ensureDir(path.dirname(task.dest));
@@ -127,8 +133,8 @@ class DownloadManager {
       const failed = failures[0];
       const label = failed.task.label || path.basename(failed.task.dest);
       const summary = failures.length === 1
-        ? `Не удалось скачать файл ${label}: ${failed.error.message}`
-        : `Не удалось скачать ${failures.length} из ${total} файлов. Первый: ${label}: ${failed.error.message}`;
+        ? `Не удалось скачать файл ${label}: ${failed.error.message}. Уже скачанные файлы сохранены — нажмите «Установить» ещё раз, чтобы продолжить.`
+        : `Не удалось скачать ${failures.length} из ${total} файлов. Первый: ${label}: ${failed.error.message}. Уже скачанные файлы сохранены — нажмите «Установить» ещё раз, чтобы продолжить.`;
       const error = new Error(summary);
       error.cause = failed.error;
       error.failures = failures;

@@ -6,6 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
+const { APP_VERSION } = require('../src/shared/constants');
 
 const RUNTIME = {
   name: 'llama.cpp',
@@ -40,7 +41,7 @@ async function ensureRuntime({ root = path.join(__dirname, '..'), log = console.
   } else {
     const response = await fetch(RUNTIME.url, {
       redirect: 'follow',
-      headers: { 'User-Agent': 'VibeLauncher/5.5.0' },
+      headers: { 'User-Agent': `VibeLauncher/${APP_VERSION}` },
     });
     if (!response.ok) throw new Error(`Could not download VivoAsst runtime: HTTP ${response.status}`);
     buffer = Buffer.from(await response.arrayBuffer());

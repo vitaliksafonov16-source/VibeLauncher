@@ -254,7 +254,13 @@ export class VivoView {
       return;
     }
     if (data.type === 'chat') {
-      if (this.pendingChatBody && data.stage === 'thinking') {
+      if (!this.pendingChatBody) return;
+      if (data.stage === 'streaming' && data.partial) {
+        this.chatHasPartial = true;
+        this.pendingChatBody.textContent = data.partial;
+        this.pendingChatBody.parentElement?.classList.remove('pending');
+        if (this.chatMessages) this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
+      } else if (data.stage === 'thinking' && !this.chatHasPartial) {
         this.pendingChatBody.textContent = data.message || 'Виво думает над ответом…';
       }
       return;
@@ -347,10 +353,11 @@ export class VivoView {
       return;
     }
     this.chatBusy = true;
+    this.chatHasPartial = false;
     this.chatInput.value = '';
     this.updateChatState();
     this.appendChatMessage('user', message);
-    const pendingBody = this.appendChatMessage('assistant', 'Виво думает…', { pending: true });
+    const pendingBody = this.appendChatMessage('assistant', 'Виво думает над ответом…', { pending: true });
     this.pendingChatBody = pendingBody;
     try {
       const history = this.chatHistory.slice(-8);
@@ -376,6 +383,7 @@ export class VivoView {
       this.notify(error.message || 'Ошибка чата', 'error');
     } finally {
       this.pendingChatBody = null;
+      this.chatHasPartial = false;
       this.chatBusy = false;
       this.updateChatState();
       if (this.chatMessages) this.chatMessages.scrollTop = this.chatMessages.scrollHeight;

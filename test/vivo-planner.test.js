@@ -219,6 +219,27 @@ test('buildChatPrompt embeds history, logs and launcher context in ChatML', () =
   assert.match(prompt, /<\|im_start\|>user\nВиво, разбери ошибку из логов<\|im_end\|>\n<\|im_start\|>assistant\n$/);
 });
 
+test('buildChatPrompt bounds history, logs and user message for fast CPU inference', () => {
+  const prompt = buildChatPrompt({
+    message: `START-MSG-${'m'.repeat(5000)}`,
+    history: [
+      { role: 'user', content: `OLDEST-${'h'.repeat(2000)}` },
+      ...Array.from({ length: 7 }, (_, i) => ({
+        role: i % 2 ? 'assistant' : 'user',
+        content: `RECENT-${i}-${'h'.repeat(2000)}`,
+      })),
+    ],
+    logContext: `LOG-START-${'Л'.repeat(10000)}-LOG-END`,
+    gameContext: `GAME-${'г'.repeat(2000)}`,
+  });
+  assert.ok(prompt.length < 8000, `prompt is too large: ${prompt.length}`);
+  assert.equal(prompt.includes('OLDEST-'), false, 'old history must be dropped');
+  assert.equal(prompt.includes('LOG-START-'), false, 'early log lines must be dropped');
+  assert.match(prompt, /LOG-END/);
+  assert.equal(prompt.includes(`m`.repeat(1700)), false, 'user message must be bounded');
+  assert.ok((prompt.match(/<\|im_start\|>user/g) || []).length <= 5);
+});
+
 test('cleanChatReply strips ChatML markers, echoed headers and end-of-text tokens', () => {
   assert.equal(cleanChatReply('Привет! [end of text]'), 'Привет!');
   assert.equal(cleanChatReply('<|im_start|>assistant\nПривет, это Виво.<|im_end|>\n'), 'Привет, это Виво.');

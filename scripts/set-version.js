@@ -22,13 +22,15 @@ function patch(file, pattern, replacement) {
 patch('package.json', /"version": "\d+\.\d+\.\d+"/, `"version": "${version}"`);
 patch('package-lock.json', /^  "version": "\d+\.\d+\.\d+"/m, `  "version": "${version}"`);
 patch('package-lock.json', /("packages": \{\s*"": \{\s*"name": "[^"]+",\s*"version": )"\d+\.\d+\.\d+"/, `$1"${version}"`);
-patch('package.json', /"description": "VibeLauncher \d+\.\d+\.\d+[^"]*"/, `"description": "VibeLauncher ${version} Express - fast, lightweight Minecraft launcher"`);
+patch('package.json', /("description": "VibeLauncher )\d+\.\d+\.\d+([^"]*)"/, `$1${version}$2"`);
 patch('src/shared/constants.js', /const APP_VERSION = '\d+\.\d+\.\d+';/, `const APP_VERSION = '${version}';`);
 patch('src/shared/constants.js', /const APP_BUILD = '\d+\.\d+\.\d+';/, `const APP_BUILD = '${version}';`);
 patch('installer/Setup.cs', /Title = "VibeLauncher Setup[^"]*";/, `Title = "VibeLauncher Setup — ${version} Express";`);
-patch('installer/Setup.cs', /\d+\.\d+\.\d+/, version);
+patch('installer/Setup.cs', /\d+\.\d+\.\d+/g, version);
 patch('installer/build-setup.ps1', /VibeLauncher-[\d.]+-Setup\.exe/g, `VibeLauncher-${version}-Setup.exe`);
-patch('ui/index.html', /(VIBELAUNCHER[\s\S]{0,40}?)\d+\.\d+\.\d+/g, `$1${version}`);
+patch('ui/index.html', /\d+\.\d+\.\d+/g, version);
+patch('README.md', /version-\d+\.\d+\.\d+-/, `version-${version}-`);
+patch('README.md', /npm run version:set -- \d+\.\d+\.\d+/, `npm run version:set -- ${version}`);
 patch('README.md', /VibeLauncher \d+\.\d+\.\d+ «Express»/, `VibeLauncher ${version} «Express»`);
 patch('README.md', /Техническая версия: `\d+\.\d+\.\d+`/, `Техническая версия: \`${version}\``);
 

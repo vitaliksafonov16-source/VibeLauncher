@@ -264,6 +264,99 @@ test('HttpClient retries a fresh download after a SHA-1 mismatch', async () => {
   }
 });
 
+test('sha1File retries transient UNKNOWN read errors from cloud-backed files', async () => {
+  const { sha1File } = require('../src/main/Util');
+  const { PassThrough } = require('node:stream');
+  const dir = tempDir();
+  const file = path.join(dir, 'asset.bin');
+  const data = Buffer.from('one drive placeholder contents');
+  fs.writeFileSync(file, data);
+  const original = fs.createReadStream;
+  let calls = 0;
+  fs.createReadStream = function patchedCreateReadStream(...args) {
+    calls += 1;
+    if (calls <= 2) {
+      const stream = new PassThrough();
+      process.nextTick(() => {
+        const error = new Error('UNKNOWN: unknown error, read');
+        error.code = 'UNKNOWN';
+        stream.destroy(error);
+      });
+      return stream;
+    }
+    return original.apply(this, args);
+  };
+  try {
+    const hash = await sha1File(file, { retries: 3, baseDelayMs: 5 });
+    assert.equal(hash, sha1(data));
+    assert.equal(calls, 3);
+  } finally {
+    fs.createReadStream = original;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('HttpClient re-downloads an existing file that cannot be read due to a transient FS error', async () => {
+  const { PassThrough } = require('node:stream');
+  const payload = Buffer.from('fresh minecraft asset contents');
+  const stale = Buffer.alloc(payload.length, 1);
+  const server = await createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Length': payload.length });
+    res.end(payload);
+  });
+  const dir = tempDir();
+  const dest = path.join(dir, 'asset.bin');
+  fs.writeFileSync(dest, stale);
+  const original = fs.createReadStream;
+  const resolvedDest = path.resolve(dest);
+  let failures = 0;
+  fs.createReadStream = function patchedCreateReadStream(file, ...args) {
+    if (path.resolve(String(file)) === resolvedDest) {
+      failures += 1;
+      const stream = new PassThrough();
+      process.nextTick(() => {
+        const error = new Error('UNKNOWN: unknown error, read');
+        error.code = 'UNKNOWN';
+        stream.destroy(error);
+      });
+      return stream;
+    }
+    return original.call(this, file, ...args);
+  };
+  try {
+    const warnings = [];
+    const client = new HttpClient({ logger: { warn: (_scope, message) => warnings.push(message) } });
+    const result = await client.download(`${server.url}/asset.bin`, dest, {
+      size: payload.length,
+      sha1: sha1(payload),
+      retries: 1,
+      baseDelayMs: 5,
+    });
+    assert.equal(result.cached, undefined);
+    assert.deepEqual(fs.readFileSync(dest), payload);
+    assert.ok(failures >= 4, 'validateExisting must retry transient reads before re-downloading');
+    assert.ok(warnings.some((message) => /Could not verify existing asset\.bin/.test(message)));
+  } finally {
+    fs.createReadStream = original;
+    fs.rmSync(dir, { recursive: true, force: true });
+    await server.close();
+  }
+});
+
+test('replaceFileSync keeps the resumable temp file when every rename/copy attempt fails', () => {
+  const { replaceFileSync } = require('../src/main/Util');
+  const dir = tempDir();
+  const temp = path.join(dir, 'asset.jar.part');
+  fs.writeFileSync(temp, 'partial-bytes');
+  try {
+    assert.throws(() => replaceFileSync(temp, path.join(dir, 'missing-dir', 'asset.jar')));
+    assert.equal(fs.existsSync(temp), true, 'the .part file must survive a failed finalize');
+    assert.equal(fs.readFileSync(temp, 'utf8'), 'partial-bytes');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('DownloadManager keeps going after one failed file and reports all failures', async () => {
   const files = new Map([
     ['/fail.jar', null],

@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const path = require('node:path');
 const { AuthProvider, AuthProviderError } = require('./AuthProvider');
 const { AUTH_PROTOCOL, normalizeAuthUrl, parseAuthUrl } = require('./AuthProtocol');
 
@@ -154,6 +155,41 @@ class MicrosoftAuthProvider extends AuthProvider {
 
   sessionFile() {
     return this.paths.microsoftSessionFile();
+  }
+
+  pendingAuthFile() {
+    if (typeof this.paths?.microsoftPendingFile === 'function') return this.paths.microsoftPendingFile();
+    return path.join(path.dirname(this.sessionFile()), 'microsoft-pending.json');
+  }
+
+  savePendingAuth(data) {
+    try {
+      const file = this.pendingAuthFile();
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(data), { mode: 0o600 });
+      try { fs.chmodSync(file, 0o600); } catch {}
+    } catch (error) {
+      this.logger?.warn('microsoft', `Could not persist pending sign-in: ${error.message}`);
+    }
+  }
+
+  loadPendingAuth() {
+    try {
+      const data = JSON.parse(fs.readFileSync(this.pendingAuthFile(), 'utf8'));
+      if (!data || typeof data.state !== 'string' || typeof data.verifier !== 'string') return null;
+      const createdAt = Number(data.createdAt) || 0;
+      if (!createdAt || Date.now() - createdAt > CALLBACK_TIMEOUT_MS) {
+        this.clearPendingAuth();
+        return null;
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  clearPendingAuth() {
+    try { fs.rmSync(this.pendingAuthFile(), { force: true }); } catch {}
   }
 
   setStatusListener(listener) {
@@ -425,8 +461,18 @@ class MicrosoftAuthProvider extends AuthProvider {
   }
 
   async authorizeMicrosoft(onProgress) {
-    if (!this.protocolReady()) {
-      throw providerError('MS_PROTOCOL_UNAVAILABLE', 'Не удалось зарегистрировать URI-обработчик Microsoft. Перезапустите VibeLauncher или проверьте настройки системы.');
+    // Never block the browser sign-in when the custom URI handler could not be
+    // registered: the callback can still be pasted from the browser address
+    // bar, and cold-start callbacks are completed from the persisted PKCE
+    // state.
+    let protocolAvailable = false;
+    try {
+      protocolAvailable = Boolean(this.protocolReady());
+    } catch (error) {
+      this.logger?.warn('microsoft', `Could not verify auth URI handler: ${error.message}`);
+    }
+    if (!protocolAvailable) {
+      this.logger?.warn('microsoft', 'Auth URI handler is not registered; manual callback link will be required');
     }
     const application = this.getApplication();
     const verifier = crypto.randomBytes(32).toString('base64url');
@@ -434,6 +480,7 @@ class MicrosoftAuthProvider extends AuthProvider {
     const state = crypto.randomBytes(24).toString('base64url');
     const nonce = crypto.randomBytes(24).toString('base64url');
     this.pendingState = state;
+    this.savePendingAuth({ state, verifier, nonce, createdAt: Date.now() });
     this.publish('microsoft-oauth', 'Microsoft OAuth: подключение…');
     onProgress?.(this.status);
     const authUrl = await application.getAuthCodeUrl({
@@ -446,7 +493,12 @@ class MicrosoftAuthProvider extends AuthProvider {
       prompt: 'select_account',
     });
     this.throwIfCancelled();
-    this.publish('microsoft-oauth', 'Microsoft OAuth: ожидание входа в браузере…');
+    this.publish(
+      'microsoft-oauth',
+      protocolAvailable
+        ? 'Microsoft OAuth: ожидание входа в браузере…'
+        : 'Microsoft OAuth: ожидание входа в браузере… Если браузер не вернул вас в лаунчер, скопируйте ссылку из адресной строки браузера в поле ниже.',
+    );
     onProgress?.(this.status);
     const callbackPromise = this.waitForCallback();
     try {
@@ -694,24 +746,105 @@ class MicrosoftAuthProvider extends AuthProvider {
     };
   }
 
+  async completeSignIn(application, account, accessToken, { onProgress, signal } = {}) {
+    const profile = await this.xboxMinecraftLogin(accessToken, onProgress, { signal });
+    const accounts = await application.getTokenCache().getAllAccounts();
+    const cachedAccount = accounts.find((item) => item.homeAccountId === account.homeAccountId) || account;
+    this.homeAccountId = cachedAccount.homeAccountId;
+    this.savedProfile = this.protectedProfile(profile);
+    this.launchAccount = { ...profile, provider: 'microsoft', type: 'msa' };
+    this.active = this.publicUser(profile);
+    this.persistCache(application.getTokenCache().serialize());
+    return this.active;
+  }
+
+  // Called by the auth bridge when a protocol callback reaches a freshly
+  // started launcher that has no in-memory pending promise. The PKCE verifier
+  // persisted before opening the browser lets us finish the exchange here.
+  async handleColdStartRedirect(rawUrl) {
+    if (this.pending || this.authenticating) return false;
+    const url = parseAuthUrl(rawUrl);
+    if (!url) return false;
+    const saved = this.loadPendingAuth();
+    if (!saved) return false;
+    const params = new URLSearchParams(url.search);
+    const returnedState = params.get('state');
+    if (!returnedState || returnedState !== saved.state) return false;
+    this.clearPendingAuth();
+    this.authenticating = true;
+    this.operationController = new AbortController();
+    const signal = this.operationController.signal;
+    try {
+      const oauthError = params.get('error');
+      if (oauthError) {
+        const description = params.get('error_description') || '';
+        const cancelled = oauthError === 'access_denied' || /cancel|declin/i.test(description);
+        const error = providerError(
+          cancelled ? 'MS_AUTH_CANCELLED' : 'MS_OAUTH_ERROR',
+          cancelled ? 'Вход Microsoft отменён.' : `Microsoft отклонил авторизацию (${oauthError}).`,
+        );
+        this.publish(cancelled ? 'cancelled' : 'error', error.message, false);
+        this.logger?.warn('microsoft', `Cold-start sign-in failed (${error.code})`);
+        return false;
+      }
+      const code = params.get('code');
+      if (!code) {
+        this.publish('error', 'Microsoft не вернул код авторизации.', false);
+        return false;
+      }
+      const application = this.getApplication();
+      this.publish('microsoft-oauth', 'Microsoft OAuth: завершение входа после возврата в лаунчер…');
+      let result;
+      try {
+        result = await application.acquireTokenByCode({
+          code,
+          scopes: SCOPES,
+          redirectUri: REDIRECT_URI,
+          codeVerifier: saved.verifier,
+          state: saved.state,
+        }, {
+          code,
+          state: saved.state,
+          nonce: saved.nonce,
+        });
+      } catch {
+        this.publish('error', 'Не удалось завершить авторизацию Microsoft. Попробуйте войти снова.', false);
+        this.logger?.warn('microsoft', 'Cold-start token exchange failed (MS_OAUTH_ERROR)');
+        return false;
+      }
+      if (!result?.accessToken || !result.account?.homeAccountId) {
+        this.publish('error', 'Microsoft не вернул действительный токен доступа.', false);
+        return false;
+      }
+      const user = await this.completeSignIn(application, result.account, result.accessToken, { signal });
+      this.publish('success', `Вход выполнен: ${user.username}`, false);
+      this.logger?.info('microsoft', `Signed in Minecraft profile "${user.username}" after cold-start callback`);
+      return user;
+    } catch (error) {
+      const known = error instanceof AuthProviderError ? error : providerError('MS_AUTH_ERROR', 'Не удалось выполнить вход Microsoft. Попробуйте снова.');
+      this.publish('error', known.message, false);
+      this.logger?.warn('microsoft', `Cold-start authentication failed (${known.code})`);
+      return false;
+    } finally {
+      this.authenticating = false;
+      this.operationController = null;
+    }
+  }
+
   async authenticate({ onProgress } = {}) {
     if (this.authenticating) throw providerError('MS_AUTH_BUSY', 'Авторизация Microsoft уже выполняется.');
     this.authenticating = true;
     this.operationController = new AbortController();
     try {
       const { account, accessToken } = await this.authorizeMicrosoft(onProgress);
-      const profile = await this.xboxMinecraftLogin(accessToken, onProgress, { signal: this.operationController.signal });
-      const app = this.getApplication();
-      const accounts = await app.getTokenCache().getAllAccounts();
-      const cachedAccount = accounts.find((item) => item.homeAccountId === account.homeAccountId) || account;
-      this.homeAccountId = cachedAccount.homeAccountId;
-      this.savedProfile = this.protectedProfile(profile);
-      this.launchAccount = { ...profile, provider: 'microsoft', type: 'msa' };
-      this.active = this.publicUser(profile);
-      this.persistCache(app.getTokenCache().serialize());
-      this.publish('success', `Вход выполнен: ${profile.username}`, false);
-      this.logger?.info('microsoft', `Signed in Minecraft profile "${profile.username}"`);
-      return this.active;
+      const application = this.getApplication();
+      const user = await this.completeSignIn(application, account, accessToken, {
+        onProgress,
+        signal: this.operationController.signal,
+      });
+      this.publish('success', `Вход выполнен: ${user.username}`, false);
+      this.logger?.info('microsoft', `Signed in Minecraft profile "${user.username}"`);
+      return user;
     } catch (error) {
       const known = error instanceof AuthProviderError ? error : providerError('MS_AUTH_ERROR', 'Не удалось выполнить вход Microsoft. Попробуйте снова.');
       if (known.code !== 'MS_AUTH_CANCELLED') {
@@ -725,6 +858,7 @@ class MicrosoftAuthProvider extends AuthProvider {
       this.pendingState = null;
       this.authenticating = false;
       this.operationController = null;
+      this.clearPendingAuth();
     }
   }
 

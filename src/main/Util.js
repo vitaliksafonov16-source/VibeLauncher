@@ -24,18 +24,40 @@ function sleepSync(ms) {
   } catch {}
 }
 
+const TRANSIENT_FS_CODES = new Set(['UNKNOWN', 'EIO', 'EAGAIN', 'EBUSY']);
+
+function isTransientFsError(error) {
+  return TRANSIENT_FS_CODES.has(String(error?.code || '').toUpperCase());
+}
+
+function statSyncRetry(file, { retries = 4, baseDelayMs = 100 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return fs.statSync(file);
+    } catch (error) {
+      if (error.code === 'ENOENT') throw error;
+      const retryable = isTransientFsError(error) || ['EPERM', 'EBUSY', 'EACCES'].includes(error.code);
+      if (!retryable || attempt >= retries) throw error;
+      sleepSync(baseDelayMs * (attempt + 1));
+    }
+  }
+}
+
 // Windows + OneDrive/antivirus can hold a short-lived lock on the destination
-// while it is being indexed, which makes rename() fail with EPERM/EBUSY. Retry
-// the rename and, if the lock persists, fall back to copying the bytes.
+// while it is being indexed, and cloud-backed files (OneDrive placeholders) can
+// intermittently fail reads with UNKNOWN/EIO. Retry the rename and, if the lock
+// persists, fall back to copying the bytes. Never delete `temp` on failure: for
+// downloads it is the resumable `.part` file and must survive to the next try.
 function replaceFileSync(temp, file) {
+  const retryable = new Set([...TRANSIENT_FS_CODES, 'EPERM', 'EACCES', 'EEXIST']);
   let lastError = null;
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     try {
       fs.renameSync(temp, file);
       return;
     } catch (error) {
       lastError = error;
-      if (!['EPERM', 'EACCES', 'EBUSY', 'EEXIST'].includes(error.code)) break;
+      if (!retryable.has(String(error.code || '').toUpperCase())) break;
       try {
         fs.copyFileSync(temp, file);
         fs.rmSync(temp, { force: true });
@@ -43,10 +65,9 @@ function replaceFileSync(temp, file) {
       } catch (copyError) {
         lastError = copyError;
       }
-      sleepSync(40 * (attempt + 1));
+      sleepSync(60 * (attempt + 1));
     }
   }
-  try { fs.rmSync(temp, { force: true }); } catch {}
   throw lastError;
 }
 
@@ -64,14 +85,42 @@ function writeFileAtomic(file, data) {
   replaceFileSync(temp, file);
 }
 
-async function sha1File(file) {
-  return new Promise((resolve, reject) => {
+async function sha1File(file, { retries = 4, baseDelayMs = 120 } = {}) {
+  const attempt = (index) => new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha1');
     const stream = fs.createReadStream(file);
-    stream.on('error', reject);
+    let settled = false;
+    const finish = (callback) => {
+      if (settled) return;
+      settled = true;
+      callback();
+    };
+    stream.on('error', (error) => {
+      try { stream.destroy(); } catch {}
+      if (isTransientFsError(error) && index < retries) {
+        if (settled) return;
+        settled = true;
+        setTimeout(() => { attempt(index + 1).then(resolve, reject); }, baseDelayMs * (index + 1));
+        return;
+      }
+      finish(() => reject(error));
+    });
     stream.on('data', (chunk) => hash.update(chunk));
-    stream.on('end', () => resolve(hash.digest('hex')));
+    stream.on('end', () => finish(() => resolve(hash.digest('hex'))));
   });
+  return attempt(0);
+}
+
+async function copyFileRetry(source, dest, { retries = 4, baseDelayMs = 120 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.promises.copyFile(source, dest);
+      return;
+    } catch (error) {
+      if (!isTransientFsError(error) || attempt >= retries) throw error;
+      await sleep(baseDelayMs * (attempt + 1));
+    }
+  }
 }
 
 function sha1Text(text) {
@@ -141,6 +190,9 @@ module.exports = {
   writeFileAtomic,
   replaceFileSync,
   sha1File,
+  copyFileRetry,
+  isTransientFsError,
+  statSyncRetry,
   sha1Text,
   md5,
   randomToken,

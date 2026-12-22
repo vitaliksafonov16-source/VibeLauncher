@@ -222,7 +222,7 @@ test('renderer wiring exposes VivoAsst and generalized music sources while keepi
   assert.match(html, /data-nav="vivo"/);
   assert.match(html, /id="view-vivo"[^>]*data-view="vivo"/);
   assert.match(html, /connect-src 'none'/);
-  assert.match(html, /VibeLauncher · 5\.5\.0 Express/);
+  assert.match(html, /VibeLauncher · 5\.5\.1 Express/);
   assert.equal((html.match(/5\.1\.0/g) || []).length, 0);
 
   const app = read('ui/js/app.js');

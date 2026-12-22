@@ -206,12 +206,12 @@ function detectInputMode(input) {
   return 'description';
 }
 
-function sanitizeHistory(history, limit = 8) {
+function sanitizeHistory(history, limit = 4) {
   const result = [];
   for (const item of Array.isArray(history) ? history : []) {
     const role = item?.role === 'assistant' ? 'assistant' : item?.role === 'user' ? 'user' : null;
     if (!role) continue;
-    const content = String(item.content || '').replace(/\r/g, '').trim().slice(0, 1600);
+    const content = String(item.content || '').replace(/\r/g, '').trim().slice(0, 600);
     if (!content) continue;
     result.push({ role, content });
   }
@@ -228,13 +228,13 @@ function buildChatPrompt({ message, history = [], logContext = '', gameContext =
     'Отвечай кратко: до 8 предложений или небольшой список.',
   ].join(' ');
   const context = [];
-  if (gameContext) context.push(`Данные лаунчера: ${String(gameContext).slice(0, 700)}`);
-  if (logContext) context.push(`Фрагмент логов (последние строки):\n${String(logContext).slice(-6500)}`);
+  if (gameContext) context.push(`Данные лаунчера: ${String(gameContext).slice(0, 400)}`);
+  if (logContext) context.push(`Фрагмент логов (последние строки):\n${String(logContext).slice(-2400)}`);
   let prompt = `<|im_start|>system\n${system}${context.length ? `\n\n${context.join('\n\n')}` : ''}<|im_end|>\n`;
   for (const item of sanitizeHistory(history)) {
     prompt += `<|im_start|>${item.role}\n${item.content}<|im_end|>\n`;
   }
-  prompt += `<|im_start|>user\n${String(message || '').replace(/\r/g, '').trim().slice(0, 4000)}<|im_end|>\n<|im_start|>assistant\n`;
+  prompt += `<|im_start|>user\n${String(message || '').replace(/\r/g, '').trim().slice(0, 1600)}<|im_end|>\n<|im_start|>assistant\n`;
   return prompt;
 }
 

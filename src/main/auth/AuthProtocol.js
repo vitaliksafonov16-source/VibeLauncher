@@ -57,22 +57,21 @@ function registerWindowsProtocol(protocol, execPath, extraArgs = [], { spawn = s
   const root = `HKCU\\Software\\Classes\\${protocol}`;
   const command = buildProtocolCommand(execPath, extraArgs);
   const commands = [
-    ['add', root, '/ve', '/d', `URL:VibeLauncher Microsoft Auth`, '/f'],
+    ['add', root, '/ve', '/d', `URL:VibeLauncher`, '/f'],
     ['add', root, '/v', 'URL Protocol', '/d', '', '/f'],
     ['add', `${root}\\DefaultIcon`, '/ve', '/d', execPath, '/f'],
     ['add', `${root}\\shell\\open\\command`, '/ve', '/d', command, '/f'],
   ];
   for (const args of commands) {
-    let result;
     try {
-      result = spawn('reg.exe', args, { windowsHide: true, encoding: 'utf8' });
+      const result = spawn('reg.exe', args, { windowsHide: true, encoding: 'utf8' });
+      if (!result || result.status !== 0) {
+        const detail = result?.stderr?.trim() || result?.error?.message || `reg.exe exit ${result?.status ?? 'null'}`;
+        onError?.(`${args[1]} ${args[2] || ''}`.trim() + `: ${detail}`);
+        return false;
+      }
     } catch (error) {
       onError?.(`${args[1]}: ${error.message}`);
-      return false;
-    }
-    if (!result || result.status !== 0) {
-      const detail = result?.error?.message || `reg.exe exit ${result?.status ?? 'null'}`;
-      onError?.(`${args[1]} ${args[2] || ''}`.trim() + `: ${detail}`);
       return false;
     }
   }
@@ -126,11 +125,30 @@ function createAuthBridge({ getMicrosoft, logger, onUnhandled } = {}) {
     return found;
   };
 
-  const flush = (source = 'flush') => {
+  // Flush is async because a callback can arrive on a cold start (the user
+  // clicked the browser link after the launcher was restarted). In that case
+  // the provider completes the stored PKCE exchange instead of only matching
+  // an in-memory pending promise.
+  const flush = async (source = 'flush') => {
     let handled = 0;
     const items = queue.splice(0);
     for (const item of items) {
-      if (attempt(item.url, `${source}:${item.source}`)) {
+      let ok = attempt(item.url, `${source}:${item.source}`);
+      if (!ok) {
+        const microsoft = getMicrosoft?.();
+        if (typeof microsoft?.handleColdStartRedirect === 'function') {
+          try {
+            const result = await microsoft.handleColdStartRedirect(item.url);
+            if (result) {
+              ok = true;
+              logger?.info?.(`Microsoft auth callback handled (${source}:${item.source}:cold-start)`);
+            }
+          } catch (error) {
+            logger?.warn?.(`Microsoft auth cold-start callback failed (${source}): ${error.message}`);
+          }
+        }
+      }
+      if (ok) {
         handled += 1;
         seen.delete(item.url);
         continue;

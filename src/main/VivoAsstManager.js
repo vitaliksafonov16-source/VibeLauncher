@@ -3,8 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
+const { spawn } = require('node:child_process');
 const { ensureDir, sleep } = require('./Util');
 const { USER_AGENT } = require('../shared/constants');
 const {
@@ -23,7 +22,50 @@ const {
   cleanChatReply,
 } = require('./VivoPlanner');
 
-const execFileAsync = promisify(execFile);
+const CHAT_LOG_BUDGET = 2200;
+const CHAT_MAX_TOKENS = 220;
+const CHAT_CONTEXT_SIZE = 3072;
+const CHAT_TIMEOUT_MS = 150000;
+
+// llama.cpp CPU inference scales poorly with very low thread counts and can
+// lose performance when it oversubscribes every core. Leave two cores for the
+// OS/UI and cap around 14 threads; allow an explicit override for diagnostics.
+function resolveVivoThreads(cpus = os.cpus()?.length || 4) {
+  const override = Number(process.env.VIBE_VIVO_THREADS);
+  if (Number.isFinite(override) && override >= 1 && override <= 64) return Math.floor(override);
+  const total = Math.max(1, Number(cpus) || 4);
+  if (total <= 4) return total;
+  return Math.min(14, total - 2);
+}
+
+function buildVivoRunArgs({
+  modelFile,
+  prompt,
+  maxTokens,
+  contextSize,
+  threads,
+  temperature,
+  topP,
+  seed,
+  schema,
+}) {
+  const args = [
+    '-m', modelFile,
+    '-p', prompt,
+    '-n', String(maxTokens),
+    '-c', String(contextSize),
+    '-t', String(threads),
+    '--temp', String(temperature),
+    '--top-p', String(topP),
+    '--seed', String(seed),
+    '--no-display-prompt',
+    '--simple-io',
+    '-no-cnv',
+    '--no-warmup',
+  ];
+  if (schema) args.push('-j', schema);
+  return args;
+}
 const PLAN_SCHEMA = JSON.stringify({
   type: 'object',
   properties: {
@@ -268,6 +310,8 @@ class VivoAsstManager {
     topP = 0.9,
     seed = 42,
     timeoutMs = 180000,
+    contextSize = 4096,
+    onPartial,
   } = {}) {
     if (this.runner) return this.runner(prompt, { schema });
     if (!this.runtimeAvailable()) {
@@ -276,35 +320,76 @@ class VivoAsstManager {
     if (!this.modelInstalled()) {
       throw new Error('Модель VivoAsst не установлена. Скачайте её в разделе VivoAsst.');
     }
-    const threads = Math.max(2, Math.min(8, (os.cpus()?.length || 4) - 1));
-    const args = [
-      '-m', this.modelFile,
-      '-p', prompt,
-      '-n', String(maxTokens),
-      '-c', '4096',
-      '-t', String(threads),
-      '--temp', String(temperature),
-      '--top-p', String(topP),
-      '--seed', String(seed),
-      '--no-display-prompt',
-      '--simple-io',
-      '-no-cnv',
-      '--no-warmup',
-    ];
-    if (schema) args.push('-j', schema);
-    try {
-      const { stdout } = await execFileAsync(path.join(this.runtimeDir, 'llama-completion.exe'), args, {
-        encoding: 'utf8',
+    const threads = resolveVivoThreads();
+    const args = buildVivoRunArgs({
+      modelFile: this.modelFile,
+      prompt,
+      maxTokens,
+      contextSize,
+      threads,
+      temperature,
+      topP,
+      seed,
+      schema,
+    });
+    const executable = path.join(this.runtimeDir, 'llama-completion.exe');
+    return new Promise((resolve, reject) => {
+      let stdout = '';
+      let stderr = '';
+      let settled = false;
+      let timedOut = false;
+      const child = spawn(executable, args, {
         windowsHide: true,
-        timeout: timeoutMs,
-        maxBuffer: 8 * 1024 * 1024,
         env: { ...process.env, USER_AGENT },
       });
-      return stdout;
-    } catch (error) {
-      const detail = String(error.stderr || error.message || '').trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || 'неизвестная ошибка';
-      throw new Error(`VivoAsst не смог запустить модель: ${detail}`);
-    }
+      const finish = (callback, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        callback(value);
+      };
+      const timer = setTimeout(() => {
+        timedOut = true;
+        try { child.kill(); } catch {}
+      }, timeoutMs);
+      const lastDetail = () => {
+        const text = String(stderr || '').trim().split(/\r?\n/).filter(Boolean).slice(-1)[0];
+        return text || 'неизвестная ошибка';
+      };
+      child.stdout?.setEncoding('utf8');
+      child.stderr?.setEncoding('utf8');
+      let lastPartialAt = 0;
+      let lastPartial = '';
+      child.stdout?.on('data', (chunk) => {
+        stdout += chunk;
+        if (typeof onPartial !== 'function') return;
+        const now = Date.now();
+        if (now - lastPartialAt < 90) return;
+        lastPartialAt = now;
+        const partial = cleanChatReply(stdout);
+        if (!partial || partial === lastPartial) return;
+        lastPartial = partial;
+        try { onPartial(partial); } catch {}
+      });
+      child.stderr?.on('data', (chunk) => {
+        stderr += chunk;
+        if (stderr.length > 16000) stderr = stderr.slice(-8000);
+      });
+      child.on('error', (error) => {
+        finish(reject, new Error(`VivoAsst не смог запустить модель: ${error.message}`));
+      });
+      child.on('close', (code) => {
+        if (timedOut) {
+          finish(reject, new Error(`VivoAsst не успел ответить за ${Math.round(timeoutMs / 1000)} с. Попробуйте ещё раз или отключите логи.`));
+          return;
+        }
+        if (code !== 0 && !stdout.trim()) {
+          finish(reject, new Error(`VivoAsst не смог запустить модель: ${lastDetail()}`));
+          return;
+        }
+        finish(resolve, stdout);
+      });
+    });
   }
 
   async plan({ mode: rawMode = 'auto', input = '', gameVersion = '', loader = 'fabric', count = 8, onProgress } = {}) {
@@ -355,12 +440,12 @@ class VivoAsstManager {
       || '';
   }
 
-  collectLogContext({ instanceId = '', maxChars = 7000 } = {}) {
+  collectLogContext({ instanceId = '', maxChars = CHAT_LOG_BUDGET } = {}) {
     const sections = [];
-    let budget = Math.max(1000, Number(maxChars) || 7000);
+    let budget = Math.max(1000, Number(maxChars) || CHAT_LOG_BUDGET);
     const launcherLog = typeof this.paths?.logFile === 'function' ? this.paths.logFile() : '';
     if (launcherLog) {
-      const text = readFileTail(launcherLog, Math.min(Math.floor(budget * 0.6), 4500));
+      const text = readFileTail(launcherLog, Math.min(Math.floor(budget * 0.6), 1400));
       if (text) {
         sections.push(`=== Лог лаунчера (launcher.log) ===\n${text}`);
         budget -= text.length;
@@ -440,7 +525,7 @@ class VivoAsstManager {
   }
 
   async chat({ message, history = [], includeLogs = true, instanceId = '' } = {}, onProgress) {
-    const text = String(message || '').replace(/\r/g, '').trim().slice(0, 4000);
+    const text = String(message || '').replace(/\r/g, '').trim().slice(0, 1600);
     if (!text) throw new Error('Напишите сообщение для Виво.');
     this.requireReady();
     let logContext = '';
@@ -452,23 +537,43 @@ class VivoAsstManager {
       }
     }
     const gameContext = this.describeGameContext(instanceId);
-    try {
-      onProgress?.({ type: 'chat', stage: 'thinking', message: 'Виво думает над ответом…', percent: 35 });
-    } catch {}
+    const emitChat = (payload) => {
+      try { onProgress?.({ type: 'chat', ...payload }); } catch {}
+    };
+    emitChat({ stage: 'thinking', message: 'Виво думает над ответом…', percent: 20 });
     const prompt = buildChatPrompt({ message: text, history, logContext, gameContext });
-    const raw = await this.runModel(prompt, {
-      schema: null,
-      maxTokens: 420,
-      temperature: 0.45,
-      topP: 0.9,
-      seed: -1,
-      timeoutMs: 240000,
-    });
+    let elapsed = 0;
+    let hasPartial = false;
+    const heartbeat = setInterval(() => {
+      if (hasPartial) return;
+      elapsed += 4;
+      emitChat({ stage: 'thinking', message: `Виво думает над ответом… ${elapsed} с`, percent: 30 });
+    }, 4000);
+    heartbeat.unref?.();
+    let lastPartial = '';
+    let raw = '';
+    try {
+      raw = await this.runModel(prompt, {
+        schema: null,
+        maxTokens: CHAT_MAX_TOKENS,
+        temperature: 0.45,
+        topP: 0.9,
+        seed: -1,
+        timeoutMs: CHAT_TIMEOUT_MS,
+        contextSize: CHAT_CONTEXT_SIZE,
+        onPartial: (partial) => {
+          if (!partial || partial === lastPartial) return;
+          lastPartial = partial;
+          hasPartial = true;
+          emitChat({ stage: 'streaming', message: 'Виво отвечает…', partial, percent: 65 });
+        },
+      });
+    } finally {
+      clearInterval(heartbeat);
+    }
     const reply = cleanChatReply(raw);
     if (!reply) throw new Error('VivoAsst не смог сформулировать ответ. Попробуйте ещё раз.');
-    try {
-      onProgress?.({ type: 'chat', stage: 'done', message: 'Ответ готов', percent: 100 });
-    } catch {}
+    emitChat({ stage: 'done', message: 'Ответ готов', percent: 100 });
     return { reply, logsIncluded: Boolean(logContext), model: MODEL.name };
   }
 
@@ -697,4 +802,12 @@ class VivoAsstManager {
   }
 }
 
-module.exports = { VivoAsstManager, PLAN_SCHEMA, dedupeTerms, MODEL };
+module.exports = {
+  VivoAsstManager,
+  PLAN_SCHEMA,
+  dedupeTerms,
+  resolveVivoThreads,
+  buildVivoRunArgs,
+  CHAT_LOG_BUDGET,
+  MODEL,
+};
